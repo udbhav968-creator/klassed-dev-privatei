@@ -4,7 +4,7 @@ import { Dashboard } from "./features/dashboard/Dashboard";
 import { ExamScreen } from "./features/adaptive-paper/ExamScreen";
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
-import { loadSession } from "./lib/session";
+import { loadSession, clearSession } from "./lib/session";
 import type { Student } from "./types/auth";
 
 type View = "dashboard" | "exam";
@@ -27,6 +27,13 @@ export default function App() {
     setView("exam");
   }
 
+  function handleSwitchAccount() {
+    clearSession();
+    setStudent(null);
+    setView("dashboard");
+    setPaperRunId(0);
+  }
+
   // Still restoring (or failing to restore) a session from localStorage —
   // render nothing for a tick rather than flashing the auth screen.
   if (checkingSession) {
@@ -46,7 +53,12 @@ export default function App() {
   }
 
   return (
-    <AppShell activeView={view} onNavigate={setView} studentId={student.student_id}>
+    <AppShell
+      activeView={view}
+      onNavigate={setView}
+      studentId={student.student_id}
+      onLogout={handleSwitchAccount}
+    >
       {view === "dashboard" && (
         <Dashboard studentId={student.student_id} onStartPaper={handleStartPaper} />
       )}

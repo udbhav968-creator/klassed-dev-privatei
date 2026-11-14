@@ -5,39 +5,45 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ["Fraunces", "serif"],
+        display: ["Inter", "system-ui", "sans-serif"],
         sans: ["Inter", "system-ui", "sans-serif"],
       },
       colors: {
         midnight: {
-          950: "#0A0E1A",
-          900: "#0F1424",
-          800: "#161D33",
-          700: "#1E2740",
-          600: "#2A3555",
+          950: "#102F46",
+          900: "#153B55",
+          800: "#1C4E6D",
+          700: "#315E78",
+          600: "#52768B",
+        },
+        brand: {
+          blue: "#1472A5",
+          "blue-dark": "#0F5D89",
+          green: "#82A044",
+          "green-dark": "#617B2F",
+          orange: "#EF5030",
+          navy: "#102F46",
         },
         surface: {
-          DEFAULT: "#FAF9F6",
+          DEFAULT: "#F7F9FA",
           raised: "#FFFFFF",
         },
         accent: {
-          DEFAULT: "#6C5CE7",
-          bright: "#8B7FF0",
-          dim: "#4A3FA0",
+          DEFAULT: "#1472A5",
+          bright: "#2689BC",
+          dim: "#0F5D89",
         },
         signal: {
-          correct: "#1FAE6E",
-          incorrect: "#E0485B",
+          correct: "#638A37",
+          incorrect: "#D94B32",
           pending: "#D9A441",
         },
       },
       boxShadow: {
-        card: "0 1px 2px rgba(10,14,26,0.04), 0 8px 24px -4px rgba(10,14,26,0.08)",
+        card: "0 1px 2px rgba(16,47,70,0.04), 0 8px 24px -4px rgba(16,47,70,0.07)",
         cardDark: "0 1px 2px rgba(0,0,0,0.2), 0 8px 24px -4px rgba(0,0,0,0.4)",
       },
-      borderRadius: {
-        xl2: "1.25rem",
-      },
+      borderRadius: { xl2: "1.25rem" },
     },
   },
   plugins: [],
