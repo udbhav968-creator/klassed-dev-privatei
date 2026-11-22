@@ -18,7 +18,7 @@ import bcrypt
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from .db_models import Student
+from .db_models import InitialAssessment, Student
 
 MIN_PASSWORD_LENGTH = 8
 VALID_CLASS_LEVELS = ("11", "12", "dropper")
@@ -68,6 +68,8 @@ def signup(db: Session, name: str, email: str, password: str) -> Student:
         onboarded=False,
     )
     db.add(student)
+    db.flush()
+    db.add(InitialAssessment(student_id=student.student_id))
     db.commit()
     db.refresh(student)
     return student
@@ -96,6 +98,13 @@ def complete_onboarding(db: Session, student: Student, class_level: str, target_
     student.class_level = class_level
     student.target_neet_year = target_neet_year
     student.onboarded = True
+    assessment = (
+        db.query(InitialAssessment)
+        .filter_by(student_id=student.student_id)
+        .first()
+    )
+    if assessment and assessment.status == "pending_onboarding":
+        assessment.status = "eligible"
     db.commit()
     db.refresh(student)
     return student

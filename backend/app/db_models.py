@@ -27,6 +27,21 @@ class Student(Base):
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
 
 
+class InitialAssessment(Base):
+    __tablename__ = "initial_assessments"
+    assessment_id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(String, ForeignKey("students.student_id"), unique=True, nullable=False)
+    status = Column(String, nullable=False, default="pending_onboarding")
+    question_ids = Column(JSON, nullable=True)
+    answered_count = Column(Integer, nullable=False, default=0)
+    correct_count = Column(Integer, nullable=False, default=0)
+    score_percent = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    completed_at = Column(DateTime, nullable=True)
+
+
+
+
 class Topic(Base):
     __tablename__ = "topics"
     topic_id = Column(String, primary_key=True)

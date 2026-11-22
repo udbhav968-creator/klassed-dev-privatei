@@ -26,6 +26,7 @@ class QuestionOut(BaseModel):
     difficulty: str
     text: str
     options: list[str]
+    subject: Optional[str] = None
 
     class Config:
         from_attributes = True
@@ -47,6 +48,32 @@ class LoginIn(BaseModel):
 class OnboardingIn(BaseModel):
     class_level: str   # "11" | "12" | "dropper"
     target_neet_year: int
+
+
+class InitialAssessmentAnswerIn(BaseModel):
+    question_id: str
+    selected_option: Optional[str] = None
+    time_taken_seconds: int = 0
+
+
+class InitialAssessmentSubmitIn(BaseModel):
+    answers: list[InitialAssessmentAnswerIn]
+
+
+class InitialAssessmentOut(BaseModel):
+    status: str
+    total_questions: int
+    answered_count: int
+    correct_count: int
+    score_percent: Optional[float] = None
+    questions: list[QuestionOut] = []
+
+
+class InitialAssessmentSummaryOut(BaseModel):
+    total_questions: int
+    answered_count: int
+    correct_count: int
+    score_percent: float
 
 
 class StudentOut(BaseModel):
@@ -105,3 +132,5 @@ class AnalyticsOut(BaseModel):
     topics_practiced: int
     subject_breakdown: list[SubjectBreakdownOut]
     recent_attempts: list[RecentAttemptOut]
+    initial_assessment: Optional[InitialAssessmentSummaryOut] = None
+

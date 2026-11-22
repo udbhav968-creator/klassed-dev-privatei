@@ -7,7 +7,7 @@ This is a new, additive module — it doesn't touch state_machine.py,
 time_tracking.py, or paper_generator.py. Those stay exactly as they are.
 """
 from sqlalchemy.orm import Session
-from .db_models import TestAttempt, Question, Topic
+from .db_models import InitialAssessment, TestAttempt, Question, Topic
 
 
 def build_analytics(db: Session, student_id: str) -> dict:
@@ -53,6 +53,12 @@ def build_analytics(db: Session, student_id: str) -> dict:
         for attempt, topic_id, _ in rows[:10]
     ]
 
+    assessment = (
+        db.query(InitialAssessment)
+        .filter_by(student_id=student_id, status="completed")
+        .first()
+    )
+
     return {
         "total_attempts": total,
         "correct_attempts": correct,
@@ -60,4 +66,14 @@ def build_analytics(db: Session, student_id: str) -> dict:
         "topics_practiced": topics_practiced,
         "subject_breakdown": subject_breakdown,
         "recent_attempts": recent_attempts,
+        "initial_assessment": (
+            {
+                "total_questions": 180,
+                "answered_count": assessment.answered_count,
+                "correct_count": assessment.correct_count,
+                "score_percent": assessment.score_percent or 0.0,
+            }
+            if assessment
+            else None
+        ),
     }

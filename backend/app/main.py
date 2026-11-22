@@ -8,6 +8,10 @@ Endpoints:
     POST /auth/signup             -> create a real student account
     POST /auth/login              -> authenticate an existing account
     POST /students/{id}/onboarding -> record class + target NEET year
+    GET  /students/{id}/initial-assessment
+                                   -> load the mandatory first assessment
+    POST /students/{id}/initial-assessment/submit
+                                   -> score and complete the first assessment
     POST /submit_attempt          -> score one answer, update state + pace
     GET  /students/{id}/state     -> current per-topic mastery + pace
     GET  /students/{id}/next_paper -> generate the next adaptive paper
@@ -20,6 +24,8 @@ NOTE: this file assumes you may already have CORS / other routers wired
 into your local main.py. Merge new sections in rather than overwriting
 wholesale if it has diverged — see the handover notes.
 """
+import datetime
+
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -27,10 +33,17 @@ from sqlalchemy.orm import Session
 from . import schemas, auth
 from .analytics import build_analytics
 from .database import get_db, init_db
-from .db_models import Question, Student, StudentTopicState, TestAttempt
+from .db_models import (
+    InitialAssessment,
+    Question,
+    Student,
+    StudentTopicState,
+    TestAttempt,
+    Topic,
+)
 from .state_machine import process_answer
 from .time_tracking import update_pace
-from .paper_generator import generate_paper
+from .paper_generator import generate_initial_assessment, generate_paper
 
 app = FastAPI(title="Klassed NEET Adaptive Engine")
 
@@ -130,6 +143,156 @@ def get_student_state(student_id: str, db: Session = Depends(get_db)):
 @app.get("/students/{student_id}/next_paper", response_model=list[schemas.QuestionOut])
 def next_paper(student_id: str, db: Session = Depends(get_db)):
     return generate_paper(db, student_id)
+
+
+def _initial_assessment_response(
+    assessment: InitialAssessment,
+    db: Session,
+) -> dict:
+    questions = []
+    if assessment.question_ids:
+        rows = (
+            db.query(Question)
+            .filter(Question.question_id.in_(assessment.question_ids))
+            .all()
+        )
+        topics = db.query(Topic).all()
+        subject_by_topic = {
+            topic.topic_id: topic.subject
+            for topic in topics
+        }
+        by_id = {question.question_id: question for question in rows}
+        questions = [
+            {
+                "question_id": question.question_id,
+                "topic_id": question.topic_id,
+                "difficulty": question.difficulty,
+                "text": question.text,
+                "options": question.options,
+                "subject": subject_by_topic.get(question.topic_id),
+            }
+            for question_id in assessment.question_ids
+            if (question := by_id.get(question_id)) is not None
+        ]
+
+    return {
+        "status": assessment.status,
+        "total_questions": 180 if assessment.status != "not_required" else 0,
+        "answered_count": assessment.answered_count,
+        "correct_count": assessment.correct_count,
+        "score_percent": assessment.score_percent,
+        "questions": questions,
+    }
+
+
+@app.get(
+    "/students/{student_id}/initial-assessment",
+    response_model=schemas.InitialAssessmentOut,
+)
+def initial_assessment(student_id: str, db: Session = Depends(get_db)):
+    assessment = (
+        db.query(InitialAssessment)
+        .filter_by(student_id=student_id)
+        .first()
+    )
+    if not assessment:
+        return {
+            "status": "not_required",
+            "total_questions": 0,
+            "answered_count": 0,
+            "correct_count": 0,
+            "score_percent": None,
+            "questions": [],
+        }
+
+    if assessment.status == "eligible":
+        paper = generate_initial_assessment(db)
+        assessment.question_ids = [question.question_id for question in paper]
+        assessment.status = "in_progress"
+        db.commit()
+
+    return _initial_assessment_response(assessment, db)
+
+
+@app.post(
+    "/students/{student_id}/initial-assessment/submit",
+    response_model=schemas.InitialAssessmentOut,
+)
+def submit_initial_assessment(
+    student_id: str,
+    payload: schemas.InitialAssessmentSubmitIn,
+    db: Session = Depends(get_db),
+):
+    assessment = (
+        db.query(InitialAssessment)
+        .filter_by(student_id=student_id)
+        .first()
+    )
+    if not assessment or assessment.status not in {"in_progress", "completed"}:
+        raise HTTPException(status_code=409, detail="No active initial assessment")
+    if assessment.status == "completed":
+        return _initial_assessment_response(assessment, db)
+
+    question_ids = set(assessment.question_ids or [])
+    answers_by_id = {
+        answer.question_id: answer
+        for answer in payload.answers
+        if answer.question_id in question_ids and answer.selected_option
+    }
+    questions = (
+        db.query(Question)
+        .filter(Question.question_id.in_(question_ids))
+        .all()
+    )
+    correct_count = 0
+
+    for question in questions:
+        answer = answers_by_id.get(question.question_id)
+        if not answer or not answer.selected_option:
+            continue
+
+        is_correct = answer.selected_option.lower() == question.correct_answer.lower()
+        if is_correct:
+            correct_count += 1
+        db.add(TestAttempt(
+            student_id=student_id,
+            question_id=question.question_id,
+            paper_number=assessment.assessment_id,
+            is_correct=is_correct,
+            time_taken_seconds=max(0, answer.time_taken_seconds),
+            selected_option=answer.selected_option.lower(),
+        ))
+
+        state = (
+            db.query(StudentTopicState)
+            .filter_by(student_id=student_id, topic_id=question.topic_id)
+            .first()
+        )
+        if not state:
+            state = StudentTopicState(
+                student_id=student_id,
+                topic_id=question.topic_id,
+                level="basic",
+                streak=0,
+                last_3_results=[],
+            )
+            db.add(state)
+        process_answer(state, is_correct)
+        update_pace(
+            state,
+            is_correct,
+            max(0, answer.time_taken_seconds),
+            question.difficulty,
+        )
+
+    assessment.answered_count = len(answers_by_id)
+    assessment.correct_count = correct_count
+    assessment.score_percent = round(correct_count / len(question_ids) * 100, 1)
+    assessment.status = "completed"
+    assessment.completed_at = datetime.datetime.utcnow()
+
+    db.commit()
+    return _initial_assessment_response(assessment, db)
 
 
 @app.get("/students/{student_id}/papers/{paper_number}/review", response_model=schemas.PaperReviewOut)
