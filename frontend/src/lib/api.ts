@@ -2,6 +2,8 @@ import type {
   Analytics,
   AttemptPayload,
   AttemptResult,
+  InitialAssessment,
+  InitialAssessmentAnswer,
   PaperReviewOut,
   QuestionOut,
   TopicState,
@@ -53,6 +55,20 @@ export const api = {
   getNextPaper: (studentId: string) =>
     request<QuestionOut[]>(`/students/${encodeURIComponent(studentId)}/next_paper`),
 
+  getInitialAssessment: (studentId: string) =>
+    request<InitialAssessment>(
+      `/students/${encodeURIComponent(studentId)}/initial-assessment`
+    ),
+
+  submitInitialAssessment: (studentId: string, answers: InitialAssessmentAnswer[]) =>
+    request<InitialAssessment>(
+      `/students/${encodeURIComponent(studentId)}/initial-assessment/submit`,
+      {
+        method: "POST",
+        body: JSON.stringify({ answers }),
+      }
+    ),
+
   submitAttempt: (payload: AttemptPayload) =>
     request<AttemptResult>("/submit_attempt", {
       method: "POST",
@@ -66,4 +82,5 @@ export const api = {
 
   getAnalytics: (studentId: string) =>
     request<Analytics>(`/students/${encodeURIComponent(studentId)}/analytics`),
+
 };

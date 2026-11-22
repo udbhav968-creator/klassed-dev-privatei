@@ -24,6 +24,7 @@ export interface QuestionOut {
   // lowercase letter, not option text, so submission must send the letter
   // corresponding to the clicked index, never the visible option text.
   options: string[];
+  subject?: string;
 }
 
 export interface AttemptPayload {
@@ -84,4 +85,27 @@ export interface Analytics {
   topics_practiced: number;
   subject_breakdown: SubjectBreakdown[];
   recent_attempts: RecentAttempt[];
+  initial_assessment: InitialAssessmentSummary | null;
+}
+
+export interface InitialAssessmentSummary {
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  score_percent: number;
+}
+
+export interface InitialAssessment {
+  status: "pending_onboarding" | "eligible" | "in_progress" | "completed" | "not_required";
+  total_questions: number;
+  answered_count: number;
+  correct_count: number;
+  score_percent: number | null;
+  questions: QuestionOut[];
+}
+
+export interface InitialAssessmentAnswer {
+  question_id: string;
+  selected_option: OptionLetter | null;
+  time_taken_seconds: number;
 }

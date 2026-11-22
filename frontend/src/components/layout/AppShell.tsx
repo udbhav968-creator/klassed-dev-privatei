@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react";
 
-type View = "dashboard" | "exam";
+type View = "dashboard" | "tests" | "analytics" | "guide" | "settings" | "exam";
 interface AppShellProps {
   children: ReactNode;
   activeView: View;
@@ -10,7 +10,10 @@ interface AppShellProps {
 }
 const navItems: { key: View; label: string; icon: string }[] = [
   { key: "dashboard", label: "Dashboard", icon: "M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3v-6h6v6h3a1 1 0 001-1V10" },
-  { key: "exam", label: "Practice Paper", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" },
+  { key: "tests", label: "Tests", icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4" },
+  { key: "analytics", label: "Analytics", icon: "M4 19V5m0 14h16M7 15l3-3 3 2 5-6" },
+  { key: "guide", label: "Guide", icon: "M12 6.25C10.25 5.05 8.15 4.5 6 4.5H4v13h2c2.15 0 4.25.55 6 1.75m0-13c1.75-1.2 3.85-1.75 6-1.75h2v13h-2c-2.15 0-4.25.55-6 1.75m0-13v13" },
+  { key: "settings", label: "Settings", icon: "M12 15.5a3.5 3.5 0 100-7 3.5 3.5 0 000 7zm7-3.5a7.1 7.1 0 01-.1 1l2 1.55-2 3.45-2.5-1a7.3 7.3 0 01-1.7 1l-.38 2.65h-4l-.38-2.65a7.3 7.3 0 01-1.7-1l-2.5 1-2-3.45 2-1.55a7.1 7.1 0 010-2l-2-1.55 2-3.45 2.5 1a7.3 7.3 0 011.7-1L10.42 3h4l.38 2.65a7.3 7.3 0 011.7 1l2.5-1 2 3.45-2 1.55a7.1 7.1 0 01.1 1z" },
 ];
 export function AppShell({ children, activeView, onNavigate, studentId, onLogout }: AppShellProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
