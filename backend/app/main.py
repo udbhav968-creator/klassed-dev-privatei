@@ -44,6 +44,7 @@ from .db_models import (
 from .state_machine import process_answer
 from .time_tracking import update_pace
 from .paper_generator import generate_initial_assessment, generate_paper
+from .adaptive_api import router as adaptive_router
 
 app = FastAPI(title="Klassed NEET Adaptive Engine")
 
@@ -57,6 +58,8 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
+app.include_router(adaptive_router)
 
 @app.on_event("startup")
 def on_startup():
