@@ -277,6 +277,9 @@ def submit_initial_assessment(
                 last_3_results=[],
             )
             db.add(state)
+            # Autoflush is disabled. Make this row visible to subsequent
+            # questions on the same topic within this submission.
+            db.flush([state])
         process_answer(state, is_correct)
         update_pace(
             state,

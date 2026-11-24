@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { Dashboard } from "./features/dashboard/Dashboard";
 import { ExamScreen } from "./features/adaptive-paper/ExamScreen";
+import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/InitialAssessmentInstructionsPage";
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
 import { GuidePage } from "./features/guide/GuidePage";
@@ -10,12 +11,15 @@ import { api } from "./lib/api";
 import type { Student } from "./types/auth";
 
 type View = "dashboard" | "tests" | "analytics" | "guide" | "settings" | "exam";
+const ASSESSMENT_INSTRUCTIONS_KEY = "klassed.pendingAssessmentInstructions";
 
 export default function App() {
   const [student, setStudent] = useState<Student | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [assessmentCheckComplete, setAssessmentCheckComplete] = useState(false);
   const [assessmentRequired, setAssessmentRequired] = useState(false);
+  const [instructionsStudentId, setInstructionsStudentId] = useState<string | null>(null);
+  const showAssessmentInstructions = instructionsStudentId === student?.student_id;
 
   const [view, setView] = useState<View>("dashboard");
   // Bumping this forces ExamScreen to request a fresh paper.
@@ -24,13 +28,14 @@ export default function App() {
   useEffect(() => {
     const savedStudent = loadSession();
     setStudent(savedStudent);
+    setInstructionsStudentId(sessionStorage.getItem(ASSESSMENT_INSTRUCTIONS_KEY));
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
     setCheckingSession(false);
   }, []);
 
   useEffect(() => {
-    if (!student?.onboarded) {
+    if (!student?.onboarded || showAssessmentInstructions) {
       setAssessmentCheckComplete(false);
       setAssessmentRequired(false);
       return;
@@ -55,7 +60,7 @@ export default function App() {
       });
 
     return () => { cancelled = true; };
-  }, [student]);
+  }, [student, showAssessmentInstructions]);
 
   function handleStartPaper() {
     setPaperRunId((n) => n + 1);
@@ -63,6 +68,8 @@ export default function App() {
   }
 
   function handleAuthenticated(nextStudent: Student) {
+    sessionStorage.removeItem(ASSESSMENT_INSTRUCTIONS_KEY);
+    setInstructionsStudentId(null);
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
     setStudent(nextStudent);
@@ -96,9 +103,22 @@ export default function App() {
       <OnboardingPage
         student={student}
         onComplete={(nextStudent) => {
+          sessionStorage.setItem(ASSESSMENT_INSTRUCTIONS_KEY, nextStudent.student_id);
+          setInstructionsStudentId(nextStudent.student_id);
           setAssessmentCheckComplete(false);
           setAssessmentRequired(false);
           setStudent(nextStudent);
+        }}
+      />
+    );
+  }
+
+  if (showAssessmentInstructions) {
+    return (
+      <InitialAssessmentInstructionsPage
+        onStart={() => {
+          sessionStorage.removeItem(ASSESSMENT_INSTRUCTIONS_KEY);
+          setInstructionsStudentId(null);
         }}
       />
     );
