@@ -8,9 +8,9 @@
 | `backend/app/ml_api.py` | marks / rank estimate and model provenance (imports `ml/` lazily) |
 | `backend/app/adaptive_api.py` | one router with all new endpoints; `main.py` gets 2 lines |
 | `model/adaptive/` | item parameters and near-duplicate map used by the adaptive engine |
-| `frontend/src/features/ml/AirEstimatePanel.tsx` (+ `lib/mlApi.ts`, `types/ml.ts`) | rank panel, not mounted yet |
+| `frontend/src/features/ml/` (+ `lib/mlApi.ts`, `types/ml.ts`) | rank panel and topic picker |
 
-`paper_generator.py`, the state machine and every existing endpoint are unchanged.
+`paper_generator.py`, the state machine and every existing endpoint are unchanged. The frontend wiring touches `App.tsx`, `Dashboard.tsx` and `ExamScreen.tsx` (about 35 added lines in total).
 
 ## Endpoints
 | Endpoint | Purpose |
@@ -18,7 +18,7 @@
 | `GET /students/{id}/adaptive_paper?length=30` | next adaptive paper (separate logic from full length) |
 | `GET /students/{id}/adaptive_paper/explain` | why those questions (ability, allocation, predicted success) |
 | `GET /students/{id}/topic_paper?topic_id=...&length=20` | topic-wise paper from that topic's own pool |
-| `GET /topics/pool_summary` | questions per topic and tier, and how many non-repeating papers each topic gives |
+| `GET /topics/pool_summary` | per topic: subject, questions by tier, and how many non-repeating papers it gives |
 | `GET /students/{id}/air_estimate?scope=latest|all&paper_number=&syllabus_mode=all|nmc_reduced` | NEET-scale marks, rank range, chapter-wise "what to study first", reliability statement |
 | `GET /mlops/model_provenance` | what every model is really based on, and its evidence |
 
@@ -26,9 +26,15 @@
 borrows the student's earlier answers. Retried submissions count once (last answer wins). The response always carries a
 `reliability` statement, a `sensitivity` block and `range_if_assumptions_wrong`, and rounds the rank to 2 significant digits.
 
-## Using the panel
-In `Dashboard.tsx`: `import { AirEstimatePanel } from "../ml/AirEstimatePanel";` then `<AirEstimatePanel studentId={student.student_id} />`.
-It was type-checked with the project's strict `tsc` and bundled with Vite; it has not been rendered in a browser.
+## Frontend wiring
+| Where | What changed |
+|---|---|
+| `Dashboard.tsx` (Overview tab) | mounts `<AirEstimatePanel studentId refreshKey />`; the Refresh button reloads it |
+| `App.tsx` (Test centre) | **Adaptive test** calls `/adaptive_paper`; **Topic-wise test** opens `TopicPicker` (topics grouped by subject, searchable, disabled below 5 questions); **Full CBT test** uses the existing `/next_paper` flow. The Dashboard "Start practice" button is unchanged (full length). "Start next" repeats the same paper type. |
+| `ExamScreen.tsx` | optional `source` prop (`full` / `adaptive` / `topic`); the questions come from `loadPaper(studentId, source)`; everything else (timer, palette, submission) is untouched |
+| new files | `features/ml/AirEstimatePanel.tsx`, `features/ml/TopicPicker.tsx`, `lib/mlApi.ts`, `types/ml.ts` |
+
+Checked with the project's strict `tsc`, a production `vite build`, and 8 end-to-end UI scenarios run in a simulated browser (jsdom) against a mocked backend that serves a real AIR report and a real topic-pool summary: the rank panel and its honesty statement, the three Test-centre cards and which endpoint each calls, the URL-encoded topic request, the 503 error card, the empty state. Breaking the wiring on purpose makes those scenarios fail. The project has no frontend test runner, so those scenarios are not in the repo; they have not been run in a real browser.
 
 ## Tests
 | Command (repo root) | Needs | Result when this PR was prepared |
