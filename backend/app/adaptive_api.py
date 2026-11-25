@@ -1,7 +1,7 @@
 """
 HTTP adapter for the adaptive test and the topic-wise test.
 
-Include it from main.py with two lines (nothing else in main.py changes):
+Include it from main.py with two lines (nothing else in main.py changes; the ML endpoints in ml_api.py ride along):
     from .adaptive_api import router as adaptive_router
     app.include_router(adaptive_router)
 
@@ -15,11 +15,12 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
-from . import adaptive_engine, schemas, topic_pool
+from . import adaptive_engine, ml_api, schemas, topic_pool
 from .database import get_db
 from .db_models import Question, Student, StudentTopicState, TestAttempt, Topic
 
 router = APIRouter(tags=["adaptive"])
+router.include_router(ml_api.router)
 
 
 def load_pools(db: Session) -> dict[str, list[dict]]:
