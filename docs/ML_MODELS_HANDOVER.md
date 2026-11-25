@@ -1,8 +1,8 @@
 # ML models handed over (honest status)
 
-Everything lives in the ML intern repository (`udbhav968-creator/INTERN`, branch `ml/final-audit-air-estimate-v2`).
-This PR brings over only what the adaptive engine needs: item parameters and a near-duplicate map
-(`model/adaptive/`). Reproduce the whole ML side with `python -m model.run_full_ml_pipeline` (18 stages, about 6 minutes, no GPU).
+The whole ML package is in `ml/` (see `ml/README.md`); it is also developed in the ML intern repository (`udbhav968-creator/INTERN`).
+Reproduce the ML side with `cd ml; python -m model.run_full_ml_pipeline` (18 stages, about 6 minutes, no GPU).
+The adaptive engine uses item parameters and a near-duplicate map exported to `model/adaptive/`.
 
 | Model | What it does | Basis | Accuracy / evidence |
 |---|---|---|---|
@@ -14,7 +14,7 @@ This PR brings over only what the adaptive engine needs: item parameters and a n
 | LinUCB | question picker | design objective, simulated reward | regret 96.8% below random on the simulated reward only |
 | Rank simulator | marks to AIR | hand-set curve plus sourced cut-offs | not validated against any real score |
 | AIR estimator | post-attempt rank range | math on the priors | calibrated on simulated students only |
-| Adaptive engine (this PR) | next adaptive paper | IRT math on the same priors | simulated results above |
+| Adaptive engine | next adaptive paper | IRT math on the same priors | simulated results in `ADAPTIVE_ENGINE.md` |
 
 Students used for any of the above: **0**. Until about 200 real students exist, every student-facing number is prior-based.
 The ML repo serves this table live at `GET /mlops/model_provenance`.
