@@ -240,6 +240,7 @@ def test_api_adaptive_topic_and_pool_endpoints():
     assert client.get("/students/NOPE/topic_paper?topic_id=" + topic).status_code == 404
     summary = client.get("/topics/pool_summary").json()
     assert len(summary) == len(POOLS) and sum(r["questions"] for r in summary) == sum(len(p) for p in POOLS.values())
+    assert all(r["subject"] in ("Physics", "Chemistry", "Biology") for r in summary)
     db.close()
 
 

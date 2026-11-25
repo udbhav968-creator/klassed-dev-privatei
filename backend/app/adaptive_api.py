@@ -111,4 +111,6 @@ def topic_paper(student_id: str, topic_id: str, length: int = Query(topic_pool.D
 
 @router.get("/topics/pool_summary")
 def topics_pool_summary(length: int = Query(topic_pool.DEFAULT_TOPIC_LENGTH, ge=5, le=60), db: Session = Depends(get_db)):
-    return topic_pool.pool_summary(load_pools(db), length=length)
+    rows = topic_pool.pool_summary(load_pools(db), length=length)
+    subject = {t.topic_id: t.subject for t in db.query(Topic).all()}
+    return [{**row, "subject": subject.get(row["topic_id"])} for row in rows]
