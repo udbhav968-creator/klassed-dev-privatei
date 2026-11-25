@@ -9,6 +9,8 @@ import {
 } from "../../types";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
+import { loadPaper } from "../../lib/mlApi";
+import type { PaperSource } from "../../types/ml";
 
 interface ExamScreenProps {
   studentId: string;
@@ -16,6 +18,7 @@ interface ExamScreenProps {
   onExit: () => void;
   onStartNext: () => void;
   initialAssessment?: boolean;
+  source?: PaperSource;
 }
 
 type LoadState = "loading" | "ready" | "error" | "empty" | "submitting" | "submit-error" | "results";
@@ -35,6 +38,7 @@ export function ExamScreen({
   onExit,
   onStartNext,
   initialAssessment = false,
+  source,
 }: ExamScreenProps) {
   const [questions, setQuestions] = useState<QuestionOut[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
@@ -51,10 +55,11 @@ export function ExamScreen({
   const [paletteOpen, setPaletteOpen] = useState(false);
   const firstVisitedAt = useRef<Record<number, number>>({});
   const examStartedAt = useRef<number>(Date.now());
+  const sourceKey = source ? (source.kind === "topic" ? `topic:${source.topicId}` : source.kind) : "full";
 
   useEffect(() => {
     let cancelled = false;
-    (initialAssessment ? api.getInitialAssessment(studentId) : api.getNextPaper(studentId))
+    (initialAssessment ? api.getInitialAssessment(studentId) : loadPaper(studentId, source))
       .then((data) => {
         if (cancelled) return;
         const nextQuestions = Array.isArray(data) ? data : data.questions;
@@ -76,7 +81,7 @@ export function ExamScreen({
         setLoadState("error");
       });
     return () => { cancelled = true; };
-  }, [initialAssessment, studentId]);
+  }, [initialAssessment, studentId, sourceKey]);
 
   useEffect(() => {
     if (loadState !== "ready" && loadState !== "submit-error") return;

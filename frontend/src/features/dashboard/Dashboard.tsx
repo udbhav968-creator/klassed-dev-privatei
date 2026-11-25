@@ -3,6 +3,7 @@ import { api, ApiError } from "../../lib/api";
 import type { Analytics, InitialAssessment, RecentAttempt, TopicState } from "../../types";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
+import { AirEstimatePanel } from "../ml/AirEstimatePanel";
 import { DifficultyBadge, PaceBadge } from "../../components/ui/Badge";
 
 type LoadState = "loading" | "ready" | "error";
@@ -118,6 +119,8 @@ export function Dashboard({ studentId, onStartPaper }: { studentId: string; onSt
           </button>
         ))}
       </nav>
+
+      {activeTab === "overview" && <AirEstimatePanel studentId={studentId} refreshKey={refreshKey} />}
 
       {(activeTab === "overview" || activeTab === "subjects") && (
         <section aria-label="Performance summary">

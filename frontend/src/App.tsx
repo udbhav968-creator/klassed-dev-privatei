@@ -6,9 +6,11 @@ import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/Ini
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
 import { GuidePage } from "./features/guide/GuidePage";
+import { TopicPicker } from "./features/ml/TopicPicker";
 import { loadSession, clearSession } from "./lib/session";
 import { api } from "./lib/api";
 import type { Student } from "./types/auth";
+import type { PaperSource } from "./types/ml";
 
 type View = "dashboard" | "tests" | "analytics" | "guide" | "settings" | "exam";
 const ASSESSMENT_INSTRUCTIONS_KEY = "klassed.pendingAssessmentInstructions";
@@ -24,6 +26,8 @@ export default function App() {
   const [view, setView] = useState<View>("dashboard");
   // Bumping this forces ExamScreen to request a fresh paper.
   const [paperRunId, setPaperRunId] = useState(0);
+  const [paperSource, setPaperSource] = useState<PaperSource>({ kind: "full" });
+  const [topicPickerOpen, setTopicPickerOpen] = useState(false);
 
   useEffect(() => {
     const savedStudent = loadSession();
@@ -62,9 +66,23 @@ export default function App() {
     return () => { cancelled = true; };
   }, [student, showAssessmentInstructions]);
 
-  function handleStartPaper() {
+  function startPaper(source: PaperSource) {
+    setPaperSource(source);
     setPaperRunId((n) => n + 1);
+    setTopicPickerOpen(false);
     setView("exam");
+  }
+
+  function handleStartPaper() {
+    startPaper({ kind: "full" });
+  }
+
+  function handleStartAdaptive() {
+    startPaper({ kind: "adaptive" });
+  }
+
+  function handleStartTopic(topicId: string) {
+    startPaper({ kind: "topic", topicId });
   }
 
   function handleAuthenticated(nextStudent: Student) {
@@ -207,8 +225,9 @@ export default function App() {
           key={paperRunId}
           studentId={student.student_id}
           paperNumber={paperRunId + 1}
+          source={paperSource}
           onExit={() => setView("dashboard")}
-          onStartNext={handleStartPaper}
+          onStartNext={() => startPaper(paperSource)}
         />
       )}
       {view === "tests" && (
@@ -219,10 +238,13 @@ export default function App() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">Select an assessment mode and continue your NEET preparation.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Start practice" onAction={handleStartPaper} />
-            <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Coming soon" disabled />
-            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Coming soon" disabled />
+            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Start practice" onAction={handleStartAdaptive} />
+            <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Choose a topic" onAction={() => setTopicPickerOpen(true)} />
+            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Start full test" onAction={handleStartPaper} />
           </div>
+          {topicPickerOpen && (
+            <TopicPicker onPick={handleStartTopic} onClose={() => setTopicPickerOpen(false)} />
+          )}
         </section>
       )}
       {view === "analytics" && (

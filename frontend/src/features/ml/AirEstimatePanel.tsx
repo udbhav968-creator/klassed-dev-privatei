@@ -3,7 +3,7 @@ import { Card } from "../../components/ui/Card";
 import { getAirEstimate } from "../../lib/mlApi";
 import type { AirEstimate, FocusChapter } from "../../types/ml";
 
-// Usage (e.g. inside Dashboard.tsx):  <AirEstimatePanel studentId={student.student_id} />
+// Usage (Dashboard overview tab):  <AirEstimatePanel studentId={studentId} refreshKey={refreshKey} />
 // Shows an INDICATIVE rank range. The reliability statement from the backend is always displayed.
 
 const inr = (n: number) => n.toLocaleString("en-IN");
@@ -34,7 +34,7 @@ function ChapterRow({ row }: { row: FocusChapter }) {
   );
 }
 
-export function AirEstimatePanel({ studentId }: { studentId: string }) {
+export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: string; refreshKey?: number }) {
   const [data, setData] = useState<AirEstimate | null>(null);
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -56,7 +56,7 @@ export function AirEstimatePanel({ studentId }: { studentId: string }) {
     return () => {
       cancelled = true;
     };
-  }, [studentId]);
+  }, [studentId, refreshKey]);
 
   if (loading) {
     return (

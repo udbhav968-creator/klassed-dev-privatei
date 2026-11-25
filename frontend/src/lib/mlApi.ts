@@ -1,18 +1,15 @@
-import type { AirEstimate, AirEstimateOptions } from "../types/ml";
+import type { QuestionOut } from "../types";
+import type { AirEstimate, AirEstimateOptions, PaperSource, TopicPoolRow } from "../types/ml";
+import { ApiError, api } from "./api";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
-export async function getAirEstimate(studentId: string, options: AirEstimateOptions = {}): Promise<AirEstimate> {
-  const params = new URLSearchParams();
-  if (options.scope) params.set("scope", options.scope);
-  if (options.paperNumber !== undefined) params.set("paper_number", String(options.paperNumber));
-  if (options.syllabusMode) params.set("syllabus_mode", options.syllabusMode);
-  const query = params.toString();
+async function getJson<T>(path: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}/students/${encodeURIComponent(studentId)}/air_estimate${query ? `?${query}` : ""}`);
+    res = await fetch(`${API_BASE_URL}${path}`);
   } catch {
-    throw new Error("Could not reach the backend. Is the server running?");
+    throw new ApiError("Could not reach the backend. Is the server running?", 0);
   }
   if (!res.ok) {
     let detail = res.statusText;
@@ -21,7 +18,33 @@ export async function getAirEstimate(studentId: string, options: AirEstimateOpti
     } catch {
       // not JSON: keep the status text
     }
-    throw new Error(detail);
+    throw new ApiError(detail, res.status);
   }
-  return res.json() as Promise<AirEstimate>;
+  return res.json() as Promise<T>;
+}
+
+export function getAirEstimate(studentId: string, options: AirEstimateOptions = {}): Promise<AirEstimate> {
+  const params = new URLSearchParams();
+  if (options.scope) params.set("scope", options.scope);
+  if (options.paperNumber !== undefined) params.set("paper_number", String(options.paperNumber));
+  if (options.syllabusMode) params.set("syllabus_mode", options.syllabusMode);
+  const query = params.toString();
+  return getJson<AirEstimate>(`/students/${encodeURIComponent(studentId)}/air_estimate${query ? `?${query}` : ""}`);
+}
+
+export function getTopicPoolSummary(): Promise<TopicPoolRow[]> {
+  return getJson<TopicPoolRow[]>("/topics/pool_summary");
+}
+
+// One entry point for every paper type: full length (existing /next_paper), adaptive, or topic-wise.
+export function loadPaper(studentId: string, source?: PaperSource): Promise<QuestionOut[]> {
+  const id = encodeURIComponent(studentId);
+  if (source?.kind === "adaptive") {
+    return getJson<QuestionOut[]>(`/students/${id}/adaptive_paper${source.length ? `?length=${source.length}` : ""}`);
+  }
+  if (source?.kind === "topic") {
+    const length = source.length ? `&length=${source.length}` : "";
+    return getJson<QuestionOut[]>(`/students/${id}/topic_paper?topic_id=${encodeURIComponent(source.topicId)}${length}`);
+  }
+  return api.getNextPaper(studentId);
 }

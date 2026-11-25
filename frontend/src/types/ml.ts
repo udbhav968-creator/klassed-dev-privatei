@@ -55,3 +55,16 @@ export interface AirEstimateOptions {
   paperNumber?: number;
   syllabusMode?: "all" | "nmc_reduced";
 }
+
+export type PaperSource =
+  | { kind: "full" }
+  | { kind: "adaptive"; length?: number }
+  | { kind: "topic"; topicId: string; length?: number };
+
+export interface TopicPoolRow {
+  topic_id: string;
+  subject?: string | null;
+  questions: number;
+  by_tier: { basic: number; medium: number; advanced: number };
+  non_repeating_papers: number;
+}
