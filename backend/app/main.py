@@ -39,11 +39,10 @@ from .db_models import (
     Student,
     StudentTopicState,
     TestAttempt,
-    Topic,
 )
 from .state_machine import process_answer
 from .time_tracking import update_pace
-from .paper_generator import generate_initial_assessment, generate_paper
+from .paper_generator import generate_initial_assessment, generate_paper, get_topic_subjects
 
 app = FastAPI(title="Klassed NEET Adaptive Engine")
 
@@ -142,7 +141,20 @@ def get_student_state(student_id: str, db: Session = Depends(get_db)):
 
 @app.get("/students/{student_id}/next_paper", response_model=list[schemas.QuestionOut])
 def next_paper(student_id: str, db: Session = Depends(get_db)):
-    return generate_paper(db, student_id)
+    subject_by_topic = get_topic_subjects(db)
+    paper = generate_paper(db, student_id, subject_by_topic=subject_by_topic)
+    return [_paper_question(question, subject_by_topic) for question in paper]
+
+
+def _paper_question(question: Question, subject_by_topic: dict[str, str]) -> schemas.QuestionOut:
+    return schemas.QuestionOut(
+        question_id=question.question_id,
+        topic_id=question.topic_id,
+        difficulty=question.difficulty,
+        text=question.text,
+        options=question.options,
+        subject=subject_by_topic.get(question.topic_id),
+    )
 
 
 def _initial_assessment_response(
@@ -156,21 +168,10 @@ def _initial_assessment_response(
             .filter(Question.question_id.in_(assessment.question_ids))
             .all()
         )
-        topics = db.query(Topic).all()
-        subject_by_topic = {
-            topic.topic_id: topic.subject
-            for topic in topics
-        }
+        subject_by_topic = get_topic_subjects(db)
         by_id = {question.question_id: question for question in rows}
         questions = [
-            {
-                "question_id": question.question_id,
-                "topic_id": question.topic_id,
-                "difficulty": question.difficulty,
-                "text": question.text,
-                "options": question.options,
-                "subject": subject_by_topic.get(question.topic_id),
-            }
+            _paper_question(question, subject_by_topic)
             for question_id in assessment.question_ids
             if (question := by_id.get(question_id)) is not None
         ]
