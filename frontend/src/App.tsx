@@ -219,9 +219,9 @@ export default function App() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">Select an assessment mode and continue your NEET preparation.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Start practice" onAction={handleStartPaper} />
+            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Coming soon" disabled />
             <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Coming soon" disabled />
-            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Coming soon" disabled />
+            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Start full CBT" onAction={handleStartPaper} />
           </div>
         </section>
       )}
