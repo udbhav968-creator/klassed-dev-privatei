@@ -1,0 +1,176 @@
+{
+  "model_type": "DINA_8Skill_MarginalIRT_Calibrated",
+  "total_corpus_items": 11664,
+  "skills": {
+    "dimensional_unit_analysis": {
+      "name": "Dimensional & Unit Conversion",
+      "corpus_pyq_count": 1870,
+      "prior_mastery": 0.462,
+      "prior_alpha": 2.772,
+      "prior_beta": 3.228,
+      "prior_sd": 0.1884,
+      "slip": 0.1343,
+      "guess": 0.2002,
+      "mean_irt_b": 0.2819
+    },
+    "algebraic_numerical_computation": {
+      "name": "Multi-Step Numerical Computation",
+      "corpus_pyq_count": 3607,
+      "prior_mastery": 0.3705,
+      "prior_alpha": 2.223,
+      "prior_beta": 3.777,
+      "prior_sd": 0.1825,
+      "slip": 0.137,
+      "guess": 0.1912,
+      "mean_irt_b": 0.6633
+    },
+    "log_exp_calculus_reasoning": {
+      "name": "Logarithmic, Exponential & Rate Calculus",
+      "corpus_pyq_count": 2342,
+      "prior_mastery": 0.4128,
+      "prior_alpha": 2.4768,
+      "prior_beta": 3.5232,
+      "prior_sd": 0.1861,
+      "slip": 0.1374,
+      "guess": 0.19,
+      "mean_irt_b": 0.4571
+    },
+    "sign_vector_convention": {
+      "name": "Sign, Vector & Convention Mastery",
+      "corpus_pyq_count": 1361,
+      "prior_mastery": 0.3403,
+      "prior_alpha": 2.0418,
+      "prior_beta": 3.9582,
+      "prior_sd": 0.1791,
+      "slip": 0.1398,
+      "guess": 0.1888,
+      "mean_irt_b": 0.7817
+    },
+    "mechanism_electronic_flow": {
+      "name": "Reaction Mechanism & Equilibrium Logic",
+      "corpus_pyq_count": 1321,
+      "prior_mastery": 0.4767,
+      "prior_alpha": 2.8602,
+      "prior_beta": 3.1398,
+      "prior_sd": 0.1888,
+      "slip": 0.1343,
+      "guess": 0.1967,
+      "mean_irt_b": 0.2476
+    },
+    "ncert_exception_trend_recall": {
+      "name": "NCERT Exceptions & Taxonomic Recall",
+      "corpus_pyq_count": 5932,
+      "prior_mastery": 0.56,
+      "prior_alpha": 3.36,
+      "prior_beta": 2.64,
+      "prior_sd": 0.1876,
+      "slip": 0.1353,
+      "guess": 0.2118,
+      "mean_irt_b": -0.734
+    },
+    "diagram_circuit_graph_reading": {
+      "name": "Circuit, Graph & Structural Interpretation",
+      "corpus_pyq_count": 1548,
+      "prior_mastery": 0.5014,
+      "prior_alpha": 3.0084,
+      "prior_beta": 2.9916,
+      "prior_sd": 0.189,
+      "slip": 0.1323,
+      "guess": 0.1982,
+      "mean_irt_b": 0.1309
+    },
+    "assertion_deductive_logic": {
+      "name": "Assertion\u2013Reason & Multi-Statement Deduction",
+      "corpus_pyq_count": 7790,
+      "prior_mastery": 0.56,
+      "prior_alpha": 3.36,
+      "prior_beta": 2.64,
+      "prior_sd": 0.1876,
+      "slip": 0.1333,
+      "guess": 0.2016,
+      "mean_irt_b": -0.2425
+    }
+  },
+  "skill_correlation_matrix": {
+    "dimensional_unit_analysis": {
+      "dimensional_unit_analysis": 1.0,
+      "algebraic_numerical_computation": 0.3133,
+      "log_exp_calculus_reasoning": -0.0697,
+      "sign_vector_convention": 0.0086,
+      "mechanism_electronic_flow": -0.0419,
+      "ncert_exception_trend_recall": -0.3594,
+      "diagram_circuit_graph_reading": -0.0938,
+      "assertion_deductive_logic": -0.3031
+    },
+    "algebraic_numerical_computation": {
+      "dimensional_unit_analysis": 0.3133,
+      "algebraic_numerical_computation": 1.0,
+      "log_exp_calculus_reasoning": 0.1721,
+      "sign_vector_convention": 0.2635,
+      "mechanism_electronic_flow": 0.1238,
+      "ncert_exception_trend_recall": -0.4703,
+      "diagram_circuit_graph_reading": 0.0461,
+      "assertion_deductive_logic": -0.6061
+    },
+    "log_exp_calculus_reasoning": {
+      "dimensional_unit_analysis": -0.0697,
+      "algebraic_numerical_computation": 0.1721,
+      "log_exp_calculus_reasoning": 1.0,
+      "sign_vector_convention": -0.0542,
+      "mechanism_electronic_flow": 0.0755,
+      "ncert_exception_trend_recall": -0.3742,
+      "diagram_circuit_graph_reading": -0.08,
+      "assertion_deductive_logic": -0.26
+    },
+    "sign_vector_convention": {
+      "dimensional_unit_analysis": 0.0086,
+      "algebraic_numerical_computation": 0.2635,
+      "log_exp_calculus_reasoning": -0.0542,
+      "sign_vector_convention": 1.0,
+      "mechanism_electronic_flow": -0.0701,
+      "ncert_exception_trend_recall": -0.3169,
+      "diagram_circuit_graph_reading": 0.0578,
+      "assertion_deductive_logic": -0.237
+    },
+    "mechanism_electronic_flow": {
+      "dimensional_unit_analysis": -0.0419,
+      "algebraic_numerical_computation": 0.1238,
+      "log_exp_calculus_reasoning": 0.0755,
+      "sign_vector_convention": -0.0701,
+      "mechanism_electronic_flow": 1.0,
+      "ncert_exception_trend_recall": -0.198,
+      "diagram_circuit_graph_reading": -0.0545,
+      "assertion_deductive_logic": -0.1719
+    },
+    "ncert_exception_trend_recall": {
+      "dimensional_unit_analysis": -0.3594,
+      "algebraic_numerical_computation": -0.4703,
+      "log_exp_calculus_reasoning": -0.3742,
+      "sign_vector_convention": -0.3169,
+      "mechanism_electronic_flow": -0.198,
+      "ncert_exception_trend_recall": 1.0,
+      "diagram_circuit_graph_reading": -0.1462,
+      "assertion_deductive_logic": 0.3231
+    },
+    "diagram_circuit_graph_reading": {
+      "dimensional_unit_analysis": -0.0938,
+      "algebraic_numerical_computation": 0.0461,
+      "log_exp_calculus_reasoning": -0.08,
+      "sign_vector_convention": 0.0578,
+      "mechanism_electronic_flow": -0.0545,
+      "ncert_exception_trend_recall": -0.1462,
+      "diagram_circuit_graph_reading": 1.0,
+      "assertion_deductive_logic": -0.2065
+    },
+    "assertion_deductive_logic": {
+      "dimensional_unit_analysis": -0.3031,
+      "algebraic_numerical_computation": -0.6061,
+      "log_exp_calculus_reasoning": -0.26,
+      "sign_vector_convention": -0.237,
+      "mechanism_electronic_flow": -0.1719,
+      "ncert_exception_trend_recall": 0.3231,
+      "diagram_circuit_graph_reading": -0.2065,
+      "assertion_deductive_logic": 1.0
+    }
+  }
+}

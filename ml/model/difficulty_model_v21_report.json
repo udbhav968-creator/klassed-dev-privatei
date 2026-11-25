@@ -1,0 +1,98 @@
+{
+  "model": "difficulty v2.1 text candidate",
+  "labels": "verified sample-paper tiers (papers 001-101 accepted rows)",
+  "evaluation": "GroupKFold(5) by paper_source; no paper appears in both train and test",
+  "n_rows": 9264,
+  "n_papers": 83,
+  "class_balance": {
+    "medium": 0.5225,
+    "basic": 0.3972,
+    "advanced": 0.0803
+  },
+  "majority_baseline": 0.5225,
+  "v2_structural_rf": {
+    "accuracy": 0.779,
+    "macro_f1": 0.7157,
+    "log_loss": 0.5839,
+    "ece_top_label": 0.0759,
+    "n": 9264
+  },
+  "v21_tfidf_logreg": {
+    "accuracy": 0.8218,
+    "macro_f1": 0.769,
+    "log_loss": 0.4672,
+    "ece_top_label": 0.0152,
+    "n": 9264
+  },
+  "near_duplicate_control": {
+    "definition": "test row whose nearest training row has word TF-IDF cosine >= 0.8",
+    "share_test_rows_with_near_duplicate": 0.1108,
+    "v2_structural_rf_on_clean_rows": {
+      "accuracy": 0.7756,
+      "macro_f1": 0.7096,
+      "log_loss": 0.5926,
+      "ece_top_label": 0.0739,
+      "n": 8238
+    },
+    "v21_tfidf_logreg_on_clean_rows": {
+      "accuracy": 0.8115,
+      "macro_f1": 0.7563,
+      "log_loss": 0.4854,
+      "ece_top_label": 0.0233,
+      "n": 8238
+    }
+  },
+  "features": {
+    "text": "question text + options: word 1-2 gram TF-IDF and char_wb 3-5 gram TF-IDF",
+    "categorical": [
+      "subject",
+      "chapter",
+      "question_type_norm"
+    ],
+    "numeric": [
+      "has_diagram",
+      "word_count",
+      "char_length",
+      "option_char_mean",
+      "formula_density",
+      "numerical_complexity",
+      "negation_trap",
+      "distractor_similarity",
+      "statement_count"
+    ]
+  },
+  "excluded_features": [
+    "ideal_time_sec",
+    "marks",
+    "negative_marks",
+    "topic_tag"
+  ],
+  "hyperparameters": {
+    "logreg_C": 2.0,
+    "class_weight": "balanced"
+  },
+  "pyq_heuristic_tier_agreement_informational": 0.4083,
+  "pyq_relabel_proposal": {
+    "status": "PROPOSAL_NOT_APPLIED",
+    "why": "stored PYQ tiers come from a text-complexity rule with kappa ~0.07 against human-verified tiers; v2.1 is trained on human-verified tiers",
+    "model": "question_difficulty_model_v21_text_candidate.joblib",
+    "agreement_with_current_tiers": 0.4083,
+    "current_distribution": {
+      "medium": 1164,
+      "advanced": 639,
+      "basic": 597
+    },
+    "proposed_distribution": {
+      "basic": 1158,
+      "medium": 1018,
+      "advanced": 224
+    },
+    "domain_shift_warning": "v2.1 learned from sample papers; real PYQs may be harder, so review before adopting"
+  },
+  "decision": {
+    "macro_f1_gain_on_clean_rows": 0.0467,
+    "status": "candidate: beats v2 on duplicate-free held-out papers",
+    "production_model_changed": false,
+    "artifact": "question_difficulty_model_v21_text_candidate.joblib"
+  }
+}

@@ -1,0 +1,112 @@
+{
+  "registry_version": "2.3.0",
+  "champion_classifier": "RandomForestClassifier_300_Balanced_11Features_NoTierLeakage",
+  "serverless_runtime": "CompactNumPyForest_300_Trees_Plus_RidgeIRT_Plus_SVD_RAG",
+  "artifacts": {
+    "model/question_difficulty_model.joblib": {
+      "exists": true,
+      "size_bytes": 19204746,
+      "sha256": "0740b35ce84e1f021b65d892f4e23aaf57c61c15ae72ac5484d1f345ca282d94"
+    },
+    "model/rf_difficulty_forest.npz": {
+      "exists": true,
+      "size_bytes": 1037083,
+      "sha256": "da4b800c7a15578b9c2626cdc530de3895155aa7005bd0a6c5d77a1b6e5fcfce"
+    },
+    "model/rf_difficulty_meta.json": {
+      "exists": true,
+      "size_bytes": 12977,
+      "sha256": "81c189802c61dc383f14056498852c1115be1cc1b3782ece38ce1858b930515f"
+    },
+    "model/irt_item_parameters.json": {
+      "exists": true,
+      "size_bytes": 188597,
+      "sha256": "a8907417ffc46466cd2fd5bdb63b9a8b505fae57d202b898146c84f91646d73a"
+    },
+    "model/irt_cold_start_ridge.npz": {
+      "exists": true,
+      "size_bytes": 1105,
+      "sha256": "fbfe479bbc2e285653e151e6ef707fa34aa81439224fd9bb5cbf40831ca25ac2"
+    },
+    "model/bkt_chapter_parameters.json": {
+      "exists": true,
+      "size_bytes": 25915,
+      "sha256": "f2a214d8adeb8ff28afc2898faaca02898892a972ffebcc56a0d943b50079ecb"
+    },
+    "model/dina_calibrated_parameters.json": {
+      "exists": true,
+      "size_bytes": 5837,
+      "sha256": "0e38945e64c69e373cdf3291ec6528dccbced744712140e0d9b84a0380a5d488"
+    },
+    "model/ncert_rag_svd_index.npz": {
+      "exists": true,
+      "size_bytes": 3074164,
+      "sha256": "d3a7b71bb3058fd1e910a21fd1439b7ad70fb88355e8caa0d3c26c7db5fa3413"
+    },
+    "model/ncert_rag_svd_meta.json": {
+      "exists": true,
+      "size_bytes": 1403048,
+      "sha256": "24e49faa16e7aab4edc89e3376e71f27140f0dd0fd2d15b85100766ee450f299"
+    },
+    "model/linucb_prior_init.json": {
+      "exists": true,
+      "size_bytes": 1014,
+      "sha256": "7424ceec594fa2a34071a3cb5eaa54b1485e2dd56891d1002a4748247cb631f0"
+    },
+    "model/conformal_laplacian_model.json": {
+      "exists": true,
+      "size_bytes": 7759,
+      "sha256": "f9b18eb3e87979b383a541263cf669ad5c3724a4c35918e57a54273c92d25031"
+    },
+    "model/topic_importance.json": {
+      "exists": true,
+      "size_bytes": 2110,
+      "sha256": "4d0e58c43f195b31dd917b6b7650fb35976959e72ebe191d8bb1e005394e0680"
+    },
+    "model/rf_temperature_calibration.json": {
+      "exists": true,
+      "size_bytes": 1170,
+      "sha256": "6421621f3cffbb8f908ed0a22b86dcbe229c309e89384776a6e4a852d4c7f540"
+    },
+    "model/tier_recalibration_proposal.json": {
+      "exists": true,
+      "size_bytes": 16678,
+      "sha256": "3481eee75eebd7be8636aed58f0c3642cd5bd5504f1624aa318a9ac47571a4d7"
+    },
+    "model/question_similarity_report.json": {
+      "exists": true,
+      "size_bytes": 2628,
+      "sha256": "8e0b82a10f9f82d86b3310c8fd6882651633f691c5f589c5252cc28948a45c1a"
+    },
+    "data/tagged_questions/neet_questions_clean.json": {
+      "exists": true,
+      "size_bytes": 3532397,
+      "sha256": "fc2dc78ec75dd52c91a33a5805faa275e3c4c16b61191fb1b119cb86a3af5833"
+    },
+    "data/ncert_knowledge_base.json": {
+      "exists": true,
+      "size_bytes": 83930,
+      "sha256": "a5a8f4311b92ce553c5385ff88c3c439eb02ff03c0d65d5248a04baab67d3ee1"
+    },
+    "data/taxonomy/NEET_Unified_Weightage_And_Marks_2013_2026.json": {
+      "exists": true,
+      "size_bytes": 664016,
+      "sha256": "c8ece0b8ba786a1ddee16bc0fe243c30f4345700caaa49f82785818cb66e8be5"
+    },
+    "data/taxonomy/chapter_wise_neet_pyq_summary.json": {
+      "exists": true,
+      "size_bytes": 72169,
+      "sha256": "9eb1f78245259774a2bc69c20b88d08d57ef408d1d600866e506fb10f753a492"
+    },
+    "data/training/chapter_wise_features.csv": {
+      "exists": true,
+      "size_bytes": 7761,
+      "sha256": "e4478d86cc47cb3106f8028454b89672deea14678c6f026c636dfad797bc1c64"
+    },
+    "data/training/question_features.csv": {
+      "exists": true,
+      "size_bytes": 339415,
+      "sha256": "bdcf6e7308aaa89459b9b1f3fb5fca34fd44e619e3b6cc1fb9cfd5c9a4c352e5"
+    }
+  }
+}
