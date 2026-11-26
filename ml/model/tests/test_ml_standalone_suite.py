@@ -1355,6 +1355,13 @@ if __name__ == "__main__":
         ml_suite_44_syllabus_modes_weightage_sources_forms_freeze_and_cross_dataset_gate,
         ml_suite_45_provenance_facts_file_label_sensitivity_and_honest_ranges,
     )
+    from model.tests.test_deep_challengers import (
+        ml_suite_46_synthetic_students_cold_items_and_static_vs_dynamic,
+        ml_suite_47_kt_baselines_no_leakage_and_sanity,
+        ml_suite_48_deep_kt_models_causality_numpy_parity_and_learning,
+        ml_suite_49_deep_gate_report_registry_and_provenance,
+        ml_suite_50_dense_challenger_plumbing_prompts_and_honest_labels,
+    )
 
     suites = [
         ml_suite_01_question_bank_and_weightage_schema_validators,
@@ -1402,6 +1409,11 @@ if __name__ == "__main__":
         ml_suite_43_post_attempt_air_estimate_difficulty_trends_chapters_and_evidence,
         ml_suite_44_syllabus_modes_weightage_sources_forms_freeze_and_cross_dataset_gate,
         ml_suite_45_provenance_facts_file_label_sensitivity_and_honest_ranges,
+        ml_suite_46_synthetic_students_cold_items_and_static_vs_dynamic,
+        ml_suite_47_kt_baselines_no_leakage_and_sanity,
+        ml_suite_48_deep_kt_models_causality_numpy_parity_and_learning,
+        ml_suite_49_deep_gate_report_registry_and_provenance,
+        ml_suite_50_dense_challenger_plumbing_prompts_and_honest_labels,
     ]
     for fn in suites:
         fn()

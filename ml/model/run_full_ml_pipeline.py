@@ -216,6 +216,36 @@ def _stage_air_estimator_self_test() -> dict:
     return {"simulated_students": rows, "students_per_level": students_per_level, "max_abs_bias_allowed": max_abs_bias, "min_coverage_required": min_coverage, "interval_95_coverage": round(coverage, 3), "note": "simulated students; not a result on real students"}
 
 
+def _stage_deep_challengers_check() -> dict:
+    from pathlib import Path
+
+    import numpy as np
+
+    from .deep.gate import decide_kt, decide_text
+    from .deep.numpy_runtime import load_gru_kt, predict_sequence
+    from .deep.run_deep_challengers import real_attempt_stats
+
+    deep_dir = Path(__file__).resolve().parent / "deep"
+    report_path = deep_dir / "deep_challengers_report.json"
+    if not report_path.exists():
+        raise RuntimeError("deep challengers report is missing")
+    rep = json.loads(report_path.read_text(encoding="utf-8"))
+    if not rep.get("no_challenger_is_promoted"):
+        raise RuntimeError("a deep challenger is marked as promoted")
+    text = rep.get("text_difficulty")
+    if text and text["gate"]["verdicts"] != decide_text(text):
+        raise RuntimeError("stored text-challenger verdicts disagree with the gate rule")
+    students, attempts = real_attempt_stats()
+    kt = rep.get("knowledge_tracing") or {}
+    if kt.get("gate", {}).get("status") != decide_kt(students, None)["status"]:
+        raise RuntimeError("knowledge-tracing gate status is stale relative to the attempts file")
+    rng = np.random.default_rng(0)
+    out = predict_sequence(load_gru_kt(deep_dir / "kt_gru_weights.npz"), rng.integers(0, 65, (2, 8)), rng.normal(size=(2, 8, 5)), rng.random((2, 8)), (rng.random((2, 8)) > 0.5).astype(float))
+    if not np.isfinite(out).all():
+        raise RuntimeError("numpy knowledge-tracing runtime returned non-finite values")
+    return {"promoted": 0, "real_students": students, "real_attempts": attempts, "kt_gate": kt.get("gate", {}).get("status"), "text_challengers": len((text or {}).get("challengers", {}))}
+
+
 def _stage_model_provenance_audit() -> dict:
     from .model_provenance import run
 
@@ -264,6 +294,7 @@ STAGES = [
     ("retrieval_challenger", _stage_retrieval_challenger),
     ("chapter_topic_evaluation", _stage_chapter_topic_evaluation),
     ("air_estimator_self_test", _stage_air_estimator_self_test),
+    ("deep_challengers_check", _stage_deep_challengers_check),
     ("model_provenance_audit", _stage_model_provenance_audit),
     ("artifact_registries", _stage_registries),
     ("model_cards_and_promotion_gates", _stage_model_cards),

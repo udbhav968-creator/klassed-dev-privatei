@@ -41,6 +41,13 @@ def real_student_attempts() -> int:
         return sum(1 for _ in csv.DictReader(f))
 
 
+def real_students_in_attempts() -> int:
+    if not ATTEMPTS_PATH.exists():
+        return 0
+    with ATTEMPTS_PATH.open(encoding="utf-8", newline="") as f:
+        return len({r.get("student_id") for r in csv.DictReader(f) if r.get("student_id")})
+
+
 def _stage_output(run: dict, name: str) -> dict:
     for s in run.get("stages", []):
         if s.get("stage") == name:
@@ -61,6 +68,15 @@ def build_provenance() -> dict:
     equiv = _load("assessment_equivalence_report.json", {})
     student = _load("student_models/student_response_training_report.json", {})
     promo = {d.get("candidate"): d for d in _load("promotion_gate_report.json", {}).get("decisions", [])}
+    deep = _load("deep/deep_challengers_report.json", {})
+    deep_text = deep.get("text_difficulty") or {}
+    deep_kt = deep.get("knowledge_tracing") or {}
+    text_ch = deep_text.get("challengers") or {}
+    best_text = max(text_ch, key=lambda k: text_ch[k]["all_rows"]["macro_f1"]) if text_ch else None
+    kt_dyn = _get(deep_kt, "regimes", "dynamic_students", "results") or {}
+    deep_chapter = deep.get("chapter_classification") or {}
+    chapter_ch = deep_chapter.get("challengers") or {}
+    best_chapter = max(chapter_ch, key=lambda k: chapter_ch[k]["overall"]["top1"]) if chapter_ch else None
     from .national_rank_simulator import FACTS_PROVENANCE
 
     kappa = _get(label, "heuristic_rule_vs_human_verified_sample_tiers", "cohens_kappa")
@@ -138,6 +154,22 @@ def build_provenance() -> dict:
         m("air_estimator", "AIR estimator", "post-attempt rank range", "math_on_priors", "composes the items above with the sourced cut-offs",
           {"simulated_interval_95_coverage": air_self.get("interval_95_coverage")}, ["calibration is on simulated students", "range widens when label and year assumptions are varied"]),
         m("text_quality_gate", "Text-quality gate", "rejects OCR-corrupt rows", "rule_based", "character ranges and exact duplicate options", {"accuracy": None}, ["not measured against labeled corruption"]),
+        m("deep_text_difficulty", "Deep text difficulty challengers (TextCNN, Transformer, sparse net)", "tier from text; challenger only, never served", "fitted_on_real_human_labels",
+          "three from-scratch neural networks on question text plus the v2.1 structural features, trained on the same human-verified tiers and folds as v2.1",
+          {"status": "challenger, not promoted", "best_challenger": best_text, "best_challenger_macro_f1": _get(text_ch, best_text, "all_rows", "macro_f1") if best_text else None, "v21_macro_f1": _get(deep_text, "v21_tfidf_logreg", "macro_f1"), "any_beats_v21_by_the_gate": any(v["beats_v21_by_the_gate"] for v in (_get(deep_text, "gate", "verdicts") or {}).values()), "pyq_use_effects": {k: v["effect"] for k, v in (deep_text.get("pyq_use_verdict") or {}).items()}},
+          ["challenger only: the served candidate for this task is difficulty v2.1", "from-scratch networks on about 9,000 questions have no pretrained language knowledge", "the labels are the content team's tiers, so label noise caps every model", "one seed"], True),
+        m("deep_chapter", "Deep chapter classifier challengers (TextCNN, sparse net)", "chapter from question text; challenger only, never served", "fitted_on_real_human_labels",
+          "trained on every question in the bank (sample papers and PYQs), subject as an input, chapter held out by paper",
+          {"status": "challenger, not promoted", "n_questions": deep_chapter.get("n_questions"), "baseline_top1": _get(deep_chapter, "baseline_linear_svm_tfidf", "top1"), "best_challenger": best_chapter, "best_challenger_top1": _get(chapter_ch, best_chapter, "overall", "top1") if best_chapter else None},
+          ["challenger only: the served chapter resolver is separate and is scored per subject with abstention", "not comparable to the resolver's accuracy", "many sample-paper chapter labels were set by the repository TF-IDF resolver at ingestion, which favours TF-IDF models", "the from-scratch TextCNN did not converge within the epoch cap", "one seed, 3 folds"], True),
+        m("deep_kt", "Deep knowledge tracing (GRU and self-attention, IRT-informed)", "predict the next answer from the answer history", "built_waiting_for_data",
+          "trained on SIMULATED students generated from the bank's own IRT parameters; needs real student sequences to mean anything",
+          {"status": _get(deep_kt, "gate", "status"), "real_students": real_students_in_attempts(), "simulated_auc_irt_eap_with_chapter": _get(kt_dyn, "irt_eap_with_chapter", "all", "auc"), "simulated_auc_gru": _get(kt_dyn, "gru_kt", "all", "auc"), "simulated_auc_self_attention": _get(kt_dyn, "sakt_kt", "all", "auc"), "serving_parity_max_abs_diff": _get(deep_kt, "regimes", "dynamic_students", "serving_parity_gru", "max_abs_difference_torch_vs_numpy")},
+          ["simulated students only: the simulator encodes learning and forgetting, so a model that learns it is not evidence about real students", "not served: the numpy runtime exists and is tested, no endpoint uses it", "promotion needs 300 real students and a gain over the IRT ability estimator on held-out students"]),
+        m("dense_encoders", "Pretrained dense encoders (E5, BGE, GTE-ModernBERT, Qwen3-Embedding, EmbeddingGemma)", "semantic retrieval and difficulty features", "built_waiting_for_data",
+          "pretrained weights from a model hub; the harness is built and tested with an offline stand-in",
+          {"status": _get(deep, "dense_encoders", "status") or "NOT_MEASURED_IN_THIS_REPORT", "models_worth_trying": _get(deep, "dense_encoders", "models_worth_trying")},
+          ["no pretrained encoder has been measured: the build environment could not download weights", "run python -m model.deep.run_dense_challengers on a machine with model access, then the gates decide"]),
     ]
     return {
         "real_student_attempts": attempts,

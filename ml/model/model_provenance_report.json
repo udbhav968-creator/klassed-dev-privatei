@@ -336,6 +336,103 @@
       "limitations": [
         "not measured against labeled corruption"
       ]
+    },
+    {
+      "id": "deep_text_difficulty",
+      "name": "Deep text difficulty challengers (TextCNN, Transformer, sparse net)",
+      "job": "tier from text; challenger only, never served",
+      "basis": "fitted_on_real_human_labels",
+      "parameters_come_from": "three from-scratch neural networks on question text plus the v2.1 structural features, trained on the same human-verified tiers and folds as v2.1",
+      "evidence": {
+        "status": "challenger, not promoted",
+        "best_challenger": "textcnn__plus_pyq_pseudo",
+        "best_challenger_macro_f1": 0.7727,
+        "v21_macro_f1": 0.761,
+        "any_beats_v21_by_the_gate": false,
+        "pyq_use_effects": {
+          "v21_lr__plus_pyq_formula": "hurts",
+          "v21_lr__plus_pyq_pseudo": "neutral",
+          "textcnn__plus_pyq_formula": "hurts",
+          "textcnn__plus_pyq_pseudo": "helps"
+        }
+      },
+      "uses_real_human_labels": true,
+      "validated_on_real_students": false,
+      "limitations": [
+        "challenger only: the served candidate for this task is difficulty v2.1",
+        "from-scratch networks on about 9,000 questions have no pretrained language knowledge",
+        "the labels are the content team's tiers, so label noise caps every model",
+        "one seed"
+      ]
+    },
+    {
+      "id": "deep_chapter",
+      "name": "Deep chapter classifier challengers (TextCNN, sparse net)",
+      "job": "chapter from question text; challenger only, never served",
+      "basis": "fitted_on_real_human_labels",
+      "parameters_come_from": "trained on every question in the bank (sample papers and PYQs), subject as an input, chapter held out by paper",
+      "evidence": {
+        "status": "challenger, not promoted",
+        "n_questions": 11652,
+        "baseline_top1": 0.6329,
+        "best_challenger": "ensemble_svm_plus_textcnn",
+        "best_challenger_top1": 0.6322
+      },
+      "uses_real_human_labels": true,
+      "validated_on_real_students": false,
+      "limitations": [
+        "challenger only: the served chapter resolver is separate and is scored per subject with abstention",
+        "not comparable to the resolver's accuracy",
+        "many sample-paper chapter labels were set by the repository TF-IDF resolver at ingestion, which favours TF-IDF models",
+        "the from-scratch TextCNN did not converge within the epoch cap",
+        "one seed, 3 folds"
+      ]
+    },
+    {
+      "id": "deep_kt",
+      "name": "Deep knowledge tracing (GRU and self-attention, IRT-informed)",
+      "job": "predict the next answer from the answer history",
+      "basis": "built_waiting_for_data",
+      "parameters_come_from": "trained on SIMULATED students generated from the bank's own IRT parameters; needs real student sequences to mean anything",
+      "evidence": {
+        "status": "WAITING_FOR_REAL_DATA",
+        "real_students": 0,
+        "simulated_auc_irt_eap_with_chapter": 0.8561,
+        "simulated_auc_gru": 0.8496,
+        "simulated_auc_self_attention": 0.8526,
+        "serving_parity_max_abs_diff": 1.729626504798354e-07
+      },
+      "uses_real_human_labels": false,
+      "validated_on_real_students": false,
+      "limitations": [
+        "simulated students only: the simulator encodes learning and forgetting, so a model that learns it is not evidence about real students",
+        "not served: the numpy runtime exists and is tested, no endpoint uses it",
+        "promotion needs 300 real students and a gain over the IRT ability estimator on held-out students"
+      ]
+    },
+    {
+      "id": "dense_encoders",
+      "name": "Pretrained dense encoders (E5, BGE, GTE-ModernBERT, Qwen3-Embedding, EmbeddingGemma)",
+      "job": "semantic retrieval and difficulty features",
+      "basis": "built_waiting_for_data",
+      "parameters_come_from": "pretrained weights from a model hub; the harness is built and tested with an offline stand-in",
+      "evidence": {
+        "status": "NOT_MEASURED_IN_THIS_REPORT",
+        "models_worth_trying": [
+          "intfloat/multilingual-e5-small",
+          "BAAI/bge-small-en-v1.5",
+          "BAAI/bge-m3",
+          "Alibaba-NLP/gte-modernbert-base",
+          "Qwen/Qwen3-Embedding-0.6B",
+          "google/embeddinggemma-300m"
+        ]
+      },
+      "uses_real_human_labels": false,
+      "validated_on_real_students": false,
+      "limitations": [
+        "no pretrained encoder has been measured: the build environment could not download weights",
+        "run python -m model.deep.run_dense_challengers on a machine with model access, then the gates decide"
+      ]
     }
   ],
   "problems": [],

@@ -30,6 +30,15 @@ python -m model.verify_artifact_integrity         SHA-256 check of the shipped a
 **numpy only** (scikit-learn is imported lazily and is only needed for training and ingestion). If `ml/` or numpy is
 missing, the ML endpoints answer 503 and the rest of the backend is unaffected.
 
+## Deep-learning challengers (model/deep/)
+GRU and self-attention knowledge tracers, neural text models for difficulty and chapter, a dense-encoder harness, promotion gates, a numpy-only serving runtime and a student simulator. Nothing is promoted or served: no real student exists in the data. Read `docs/DEEP_LEARNING_CHALLENGERS.md` first.
+```
+pip install -r model/deep/requirements-deep.txt          only needed to retrain
+python -m model.deep.run_deep_challengers                 retrain and rewrite the report
+python -m model.deep.run_dense_challengers                measure pretrained encoders (needs model access)
+```
+Suites 46 to 50 and the pipeline stage `deep_challengers_check` run without PyTorch.
+
 ## Honest status
 No student data exists, so item parameters, BKT and DINA are hand-designed priors. See `model/model_provenance_report.json`
 or `GET /mlops/model_provenance`. The only models validated on real labelled data are difficulty v2.1 (82.2% vs a 52.2%

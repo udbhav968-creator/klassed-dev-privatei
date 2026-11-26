@@ -22,6 +22,8 @@ EXTENSION_ARTIFACTS = [
     "model/conformal_laplacian_model_unified.json",
     "model/question_difficulty_model_v21_text_candidate.joblib",
     "model/difficulty_model_v21_report.json",
+    "model/deep/kt_gru_weights.npz",
+    "model/deep/deep_challengers_report.json",
 ]
 
 
