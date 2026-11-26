@@ -30,8 +30,8 @@ export function InitialAssessmentInstructionsPage({ onStart }: InitialAssessment
             </div>
             <div className="rounded-xl bg-surface p-4">
               <dt className="text-sm font-medium text-midnight-700">Time limit</dt>
-              <dd className="mt-1 font-semibold">No fixed limit</dd>
-              <dd className="mt-1 text-sm leading-5 text-midnight-700">The test screen shows your elapsed time.</dd>
+              <dd className="mt-1 font-semibold">180 minutes</dd>
+              <dd className="mt-1 text-sm leading-5 text-midnight-700">The test submits automatically when time runs out.</dd>
             </div>
             <div className="rounded-xl bg-surface p-4">
               <dt className="text-sm font-medium text-midnight-700">Marks</dt>
@@ -47,7 +47,7 @@ export function InitialAssessmentInstructionsPage({ onStart }: InitialAssessment
             <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-6 text-midnight-700">
               <li>Choose one answer per question. You can change or clear your selection before submitting.</li>
               <li>Use the question palette to jump between questions and mark any you want to review.</li>
-              <li>Keep this tab open and avoid refreshing while you’re taking the test.</li>
+              <li>Keep this tab open so your answers can be submitted when time runs out.</li>
               <li>Review your answers, then select <strong>Submit test</strong> and confirm to finish.</li>
             </ul>
           </section>

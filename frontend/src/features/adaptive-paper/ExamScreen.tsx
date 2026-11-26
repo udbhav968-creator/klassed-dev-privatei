@@ -1,15 +1,15 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import klassedLogo from "../../../klassed-logo.png";
 import { api, ApiError } from "../../lib/api";
 import {
   OPTION_LETTERS,
   type InitialAssessment,
-  type OptionLetter,
   type PaperReviewOut,
   type QuestionOut,
 } from "../../types";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
+import { EXAM_DURATION_MS, EXAM_DURATION_SECONDS, readExamDraft, saveExamDraft } from "./examSession";
 
 interface ExamScreenProps {
   studentId: string;
@@ -60,6 +60,15 @@ const formatTime = (seconds: number) => {
   return `${hours}:${minutes}:${secs}`;
 };
 
+function createSubmissionId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 export function ExamScreen({
   studentId,
   paperNumber,
@@ -77,13 +86,34 @@ export function ExamScreen({
   const [review, setReview] = useState<PaperReviewOut | null>(null);
   const [initialResult, setInitialResult] = useState<InitialAssessment | null>(null);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(EXAM_DURATION_SECONDS);
   const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const firstVisitedAt = useRef<Record<number, number>>({});
-  const examStartedAt = useRef<number>(Date.now());
+  const deadlineAt = useRef(0);
+  const submissionId = useRef("");
+  const submissionRequested = useRef(false);
+  const requestInFlight = useRef(false);
+  const submissionComplete = useRef(false);
+  const timeByQuestion = useRef<Record<number, number>>({});
+  const activeVisit = useRef<{ index: number; startedAt: number } | null>(null);
 
   useEffect(() => {
+    const draft = readExamDraft(studentId, initialAssessment);
+    if (draft?.questions.length) {
+      submissionId.current = draft.submissionId;
+      deadlineAt.current = draft.deadlineAt;
+      submissionRequested.current = draft.submissionRequested;
+      timeByQuestion.current = draft.timeByQuestion;
+      setRemainingSeconds(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000)));
+      setQuestions(draft.questions);
+      setSelectedIndex(draft.selectedIndex);
+      setAnswers(draft.answers);
+      setVisited(new Set(draft.visited));
+      setMarked(new Set(draft.marked));
+      setLoadState("ready");
+      return;
+    }
+
     let cancelled = false;
     (initialAssessment ? api.getInitialAssessment(studentId) : api.getNextPaper(studentId))
       .then((data) => {
@@ -97,9 +127,10 @@ export function ExamScreen({
           onExit();
           return;
         }
+        submissionId.current = initialAssessment ? "" : createSubmissionId();
+        deadlineAt.current = Date.now() + EXAM_DURATION_MS;
         setQuestions(nextQuestions);
         setLoadState(nextQuestions.length === 0 ? "empty" : "ready");
-        examStartedAt.current = Date.now();
       })
       .catch((err) => {
         if (cancelled) return;
@@ -108,14 +139,6 @@ export function ExamScreen({
       });
     return () => { cancelled = true; };
   }, [initialAssessment, studentId]);
-
-  useEffect(() => {
-    if (loadState !== "ready" && loadState !== "submit-error") return;
-    const timer = window.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - examStartedAt.current) / 1000));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [loadState]);
 
   useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
@@ -148,11 +171,69 @@ export function ExamScreen({
   const previousIndex = sectionIndexes[sectionPosition - 1];
   const nextIndex = sectionIndexes[sectionPosition + 1];
 
+  const finishVisit = useCallback(() => {
+    const visit = activeVisit.current;
+    if (!visit) return;
+    const elapsed = Math.max(0, Math.min(Date.now(), deadlineAt.current) - visit.startedAt);
+    timeByQuestion.current[visit.index] = (timeByQuestion.current[visit.index] ?? 0) + elapsed;
+    activeVisit.current = null;
+  }, []);
+
+  const persistDraft = useCallback(() => {
+    if (submissionComplete.current) return;
+    saveExamDraft(studentId, initialAssessment, {
+      submissionId: submissionId.current,
+      paperNumber,
+      deadlineAt: deadlineAt.current,
+      questions,
+      selectedIndex,
+      answers,
+      visited: [...visited],
+      marked: [...marked],
+      timeByQuestion: timeByQuestion.current,
+      submissionRequested: submissionRequested.current,
+    });
+  }, [studentId, initialAssessment, paperNumber, questions, selectedIndex, answers, visited, marked]);
+
   useEffect(() => {
-    if (loadState !== "ready" || !questions[index]) return;
-    if (!(index in firstVisitedAt.current)) firstVisitedAt.current[index] = Date.now();
-    setVisited((prev) => new Set(prev).add(index));
-  }, [index, loadState, questions]);
+    if (loadState !== "ready" && loadState !== "submitting" && loadState !== "submit-error") return;
+    persistDraft();
+    function checkpoint() {
+      finishVisit();
+      persistDraft();
+    }
+    function checkpointWhenHidden() {
+      if (document.hidden) checkpoint();
+    }
+    window.addEventListener("pagehide", checkpoint);
+    document.addEventListener("visibilitychange", checkpointWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", checkpoint);
+      document.removeEventListener("visibilitychange", checkpointWhenHidden);
+    };
+  }, [loadState, finishVisit, persistDraft]);
+
+  useEffect(() => {
+    if (loadState !== "ready" || !questions[index] || confirmingSubmit || submissionRequested.current) return;
+    setVisited((prev) => prev.has(index) ? prev : new Set(prev).add(index));
+
+    function trackVisibleQuestion() {
+      const now = Date.now();
+      if (document.hidden) finishVisit();
+      else if (!activeVisit.current && now < deadlineAt.current && !submissionRequested.current) {
+        activeVisit.current = { index, startedAt: now };
+      }
+    }
+
+    trackVisibleQuestion();
+    document.addEventListener("visibilitychange", trackVisibleQuestion);
+    window.addEventListener("pageshow", trackVisibleQuestion);
+    return () => {
+      finishVisit();
+      document.removeEventListener("visibilitychange", trackVisibleQuestion);
+      window.removeEventListener("pageshow", trackVisibleQuestion);
+    };
+  }, [index, loadState, questions, confirmingSubmit, finishVisit]);
 
   const questionStatuses = useMemo(
     () => questions.map((_, questionIndex): QuestionStatus => {
@@ -171,17 +252,24 @@ export function ExamScreen({
   }), [questionStatuses, sections]);
   const activeReport = sectionReports.find(({ subject }) => subject === activeSection?.subject);
 
+  function canEdit() {
+    return !submissionRequested.current && Date.now() < deadlineAt.current;
+  }
+
   function goTo(questionIndex: number | undefined) {
-    if (questionIndex === undefined || !questions[questionIndex]) return;
+    if (!canEdit() || questionIndex === undefined || !questions[questionIndex]) return;
+    if (questionIndex !== index) finishVisit();
     setSelectedIndex(questionIndex);
     setPaletteOpen(false);
   }
 
   function selectOption(optionIndex: number) {
+    if (!canEdit()) return;
     setAnswers((prev) => ({ ...prev, [index]: optionIndex }));
   }
 
   function clearResponse() {
+    if (!canEdit()) return;
     setAnswers((prev) => {
       const next = { ...prev };
       delete next[index];
@@ -190,6 +278,7 @@ export function ExamScreen({
   }
 
   function toggleMarkForReview() {
+    if (!canEdit()) return;
     setMarked((prev) => {
       const next = new Set(prev);
       if (next.has(index)) next.delete(index);
@@ -208,53 +297,74 @@ export function ExamScreen({
     }
   }
 
-  async function handleSubmitPaper() {
+  const handleSubmitPaper = useCallback(async () => {
+    if (requestInFlight.current || submissionComplete.current) return;
+    requestInFlight.current = true;
+    submissionRequested.current = true;
+    finishVisit();
+    persistDraft();
     setConfirmingSubmit(false);
     setLoadState("submitting");
     setErrorMessage("");
     try {
+      const responses = questions.map((question, questionIndex) => {
+        const optionIndex = answers[questionIndex];
+        const milliseconds = Math.min(EXAM_DURATION_MS, timeByQuestion.current[questionIndex] ?? 0);
+        return {
+          question_id: question.question_id,
+          selected_option: optionIndex === undefined ? null : OPTION_LETTERS[optionIndex],
+          time_taken_seconds: Math.round(milliseconds / 1000),
+          time_spent_ms: milliseconds,
+        };
+      });
       if (initialAssessment) {
-        const initialAnswers = questions.map((question, questionIndex) => {
-          const optionIndex = answers[questionIndex];
-          const visitedAt = firstVisitedAt.current[questionIndex] ?? Date.now();
-          return {
-            question_id: question.question_id,
-            selected_option: optionIndex === undefined ? null : OPTION_LETTERS[optionIndex],
-            time_taken_seconds: Math.max(0, Math.round((Date.now() - visitedAt) / 1000)),
-          };
-        });
-        const result = await api.submitInitialAssessment(studentId, initialAnswers);
+        const result = await api.submitInitialAssessment(studentId, responses);
+        submissionComplete.current = true;
         setInitialResult(result);
+        saveExamDraft(studentId, initialAssessment, null);
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
         onExit();
         return;
       }
 
-      // Keep submissions sequential: each attempt can update the topic state machine.
-      for (const [qIndexStr, optionIndex] of Object.entries(answers)) {
-        const qIndex = Number(qIndexStr);
-        const question = questions[qIndex];
-        if (!question) continue;
-        const visitedAt = firstVisitedAt.current[qIndex] ?? Date.now();
-        const timeTaken = Math.max(1, Math.round((Date.now() - visitedAt) / 1000));
-        const letter: OptionLetter = OPTION_LETTERS[optionIndex];
-        await api.submitAttempt({
-          student_id: studentId,
-          question_id: question.question_id,
-          paper_number: paperNumber,
-          selected_option: letter,
-          time_taken_seconds: timeTaken,
-        });
-      }
-      const reviewData = await api.getPaperReview(studentId, paperNumber);
+      const reviewData = await api.submitFullPaper(studentId, paperNumber, submissionId.current, responses);
+      submissionComplete.current = true;
+      saveExamDraft(studentId, initialAssessment, null);
       setReview(reviewData);
       setLoadState("results");
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Couldn't submit your paper. Please try again.");
       setLoadState("submit-error");
+    } finally {
+      requestInFlight.current = false;
     }
-  }
+  }, [answers, finishVisit, initialAssessment, onExit, paperNumber, persistDraft, questions, studentId]);
+
+  useEffect(() => {
+    if (loadState !== "ready") return;
+    function updateCountdown() {
+      const seconds = Math.max(0, Math.ceil((deadlineAt.current - Date.now()) / 1000));
+      setRemainingSeconds(seconds);
+      if (seconds === 0 || submissionRequested.current) void handleSubmitPaper();
+    }
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 250);
+    document.addEventListener("visibilitychange", updateCountdown);
+    window.addEventListener("pageshow", updateCountdown);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateCountdown);
+      window.removeEventListener("pageshow", updateCountdown);
+    };
+  }, [loadState, handleSubmitPaper]);
+
+  useEffect(() => {
+    if (loadState !== "submit-error") return;
+    const retryWhenOnline = () => { void handleSubmitPaper(); };
+    window.addEventListener("online", retryWhenOnline);
+    return () => window.removeEventListener("online", retryWhenOnline);
+  }, [loadState, handleSubmitPaper]);
 
   if (loadState === "loading") {
     return <div className="fixed inset-0 z-[100] grid place-items-center bg-[#f4f6f8] p-5"><Card className="w-full max-w-lg p-10 text-center"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-[#dce5eb] border-t-[#1472a5]"/><h2 className="text-lg font-semibold text-[#102f46]">Preparing your practice paper</h2><p className="mt-2 text-sm text-slate-500">Please wait while we load your questions.</p></Card></div>;
@@ -276,9 +386,6 @@ export function ExamScreen({
             {errorMessage || "Please try again. Your answers are still on this screen."}
           </p>
           <div className="mt-6 flex justify-center gap-3">
-            <Button variant="secondary" onClick={() => setLoadState("ready")}>
-              Return to test
-            </Button>
             <Button onClick={handleSubmitPaper}>Try submission again</Button>
           </div>
         </Card>
@@ -353,8 +460,8 @@ export function ExamScreen({
             </nav>
             <div className="ml-auto flex items-center gap-2.5">
               <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600">
-                Time elapsed
-                <span className="font-mono text-sm font-bold tabular-nums text-brand-navy">{formatTime(elapsedSeconds)}</span>
+                Time remaining
+                <span role="timer" className={`font-mono text-sm font-bold tabular-nums ${remainingSeconds <= 300 ? "text-red-700" : "text-brand-navy"}`}>{formatTime(remainingSeconds)}</span>
               </div>
               <button
                 type="button"
