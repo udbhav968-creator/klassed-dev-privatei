@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { Dashboard } from "./features/dashboard/Dashboard";
 import { ExamScreen } from "./features/adaptive-paper/ExamScreen";
+import { readExamDraft } from "./features/adaptive-paper/examSession";
 import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/InitialAssessmentInstructionsPage";
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
@@ -28,6 +29,11 @@ export default function App() {
   useEffect(() => {
     const savedStudent = loadSession();
     setStudent(savedStudent);
+    const savedPaper = savedStudent && readExamDraft(savedStudent.student_id, false);
+    if (savedPaper) {
+      setPaperRunId(savedPaper.paperNumber - 1);
+      setView("exam");
+    }
     setInstructionsStudentId(sessionStorage.getItem(ASSESSMENT_INSTRUCTIONS_KEY));
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
@@ -38,6 +44,12 @@ export default function App() {
     if (!student?.onboarded || showAssessmentInstructions) {
       setAssessmentCheckComplete(false);
       setAssessmentRequired(false);
+      return;
+    }
+
+    if (readExamDraft(student.student_id, true)) {
+      setAssessmentRequired(true);
+      setAssessmentCheckComplete(true);
       return;
     }
 

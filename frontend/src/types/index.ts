@@ -108,4 +108,5 @@ export interface InitialAssessmentAnswer {
   question_id: string;
   selected_option: OptionLetter | null;
   time_taken_seconds: number;
+  time_spent_ms: number;
 }
