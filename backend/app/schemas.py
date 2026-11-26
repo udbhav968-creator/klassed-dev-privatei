@@ -1,5 +1,6 @@
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Optional
+from uuid import UUID
 
 
 class AttemptIn(BaseModel):
@@ -54,10 +55,17 @@ class InitialAssessmentAnswerIn(BaseModel):
     question_id: str
     selected_option: Optional[str] = None
     time_taken_seconds: int = 0
+    time_spent_ms: int | None = Field(default=None, ge=0, le=10_800_000)
 
 
 class InitialAssessmentSubmitIn(BaseModel):
     answers: list[InitialAssessmentAnswerIn]
+
+
+class FullPaperSubmitIn(InitialAssessmentSubmitIn):
+    submission_id: UUID
+    paper_number: int = Field(ge=1)
+    answers: list[InitialAssessmentAnswerIn] = Field(min_length=1, max_length=180)
 
 
 class InitialAssessmentOut(BaseModel):

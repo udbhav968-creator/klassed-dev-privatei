@@ -84,3 +84,14 @@ class TestAttempt(Base):
     time_taken_seconds = Column(Integer, nullable=False)
     selected_option = Column(String, nullable=False)
     timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+
+
+class ExamSubmission(Base):
+    __tablename__ = "exam_submissions"
+
+    submission_id = Column(String, primary_key=True)
+    student_id = Column(String, ForeignKey("students.student_id"), nullable=False, index=True)
+    paper_number = Column(Integer, nullable=False)
+    initial_assessment_id = Column(Integer, ForeignKey("initial_assessments.assessment_id"), nullable=True)
+    responses = Column(JSON, nullable=False)
+    submitted_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
