@@ -891,7 +891,7 @@ def test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs():
     })
     assert r_att.status_code == 200, r_att.text
     att_row = db.query(TestAttempt).filter_by(student_id="S_EDGE", question_id="E_TP_3").first()
-    att_row.timestamp = datetime.datetime.utcnow() - datetime.timedelta(hours=48)
+    att_row.timestamp = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None) - datetime.timedelta(hours=48)
     db.commit()
     from app import ml_cache
     ml_cache.clear_cache()
@@ -899,6 +899,13 @@ def test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs():
     diag = client.get("/students/S_EDGE/ml_diagnostics").json()
     tp_prog = next(p for p in diag["topic_progression"] if p["topic_id"] == "Thermodynamics (Physics)")
     assert tp_prog["elapsed_hours_since_last_attempt"] >= 47.5, f"Expected ~48h elapsed, got {tp_prog['elapsed_hours_since_last_attempt']}"
+
+    # 3b. Canonical topic_id='Thermodynamics' resolves cleanly to split DB topic (with optional subject hint)
+    r_th_chem = client.get("/students/S_EDGE/topic_paper", params={"topic_id": "Thermodynamics", "subject": "Chemistry", "length": 5})
+    assert r_th_chem.status_code == 200, r_th_chem.text
+    assert all(q["topic_id"] == "Thermodynamics (Chemistry)" for q in r_th_chem.json())
+    r_th_any = client.get("/students/S_EDGE/topic_paper", params={"topic_id": "Thermodynamics", "length": 5})
+    assert r_th_any.status_code == 200 and len(r_th_any.json()) == 5
 
     # 4. Adversarial inputs -> clean 422 / 404 (never 500)
     r_dup = client.post("/students/S_EDGE/papers/submit", json={

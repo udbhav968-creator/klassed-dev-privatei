@@ -128,19 +128,33 @@ def adaptive_paper_explain(student_id: str, length: int = Query(adaptive_engine.
 
 
 @router.get("/students/{student_id}/topic_paper", response_model=list[schemas.QuestionOut])
-def topic_paper(student_id: str, topic_id: str, length: int = Query(topic_pool.DEFAULT_TOPIC_LENGTH, ge=5, le=60), db: Session = Depends(get_db)):
+def topic_paper(
+    student_id: str,
+    topic_id: str,
+    subject: str | None = None,
+    length: int = Query(topic_pool.DEFAULT_TOPIC_LENGTH, ge=5, le=60),
+    db: Session = Depends(get_db),
+):
     _require_student(db, student_id)
-    if not db.query(Topic).filter_by(topic_id=topic_id).first():
-        raise HTTPException(status_code=404, detail="Topic not found")
-    pool = load_pools(db).get(topic_id, [])
+    resolved_topic_id = topic_id
+    if not db.query(Topic).filter_by(topic_id=resolved_topic_id).first():
+        candidate = None
+        if subject:
+            candidate = db.query(Topic).filter_by(topic_id=f"{topic_id} ({subject})").first()
+        if candidate is None:
+            candidate = db.query(Topic).filter(Topic.topic_id.like(f"{topic_id} (%)")).order_by(Topic.topic_id).first()
+        if candidate is None:
+            raise HTTPException(status_code=404, detail="Topic not found")
+        resolved_topic_id = candidate.topic_id
+    pool = load_pools(db).get(resolved_topic_id, [])
     if not pool:
         raise HTTPException(status_code=409, detail="This topic has no questions yet")
-    state = db.query(StudentTopicState).filter_by(student_id=student_id, topic_id=topic_id).first()
+    state = db.query(StudentTopicState).filter_by(student_id=student_id, topic_id=resolved_topic_id).first()
     history = load_history(db, student_id)
-    seen_order = [h["question_id"] for h in history if h["topic_id"] == topic_id]
+    seen_order = [h["question_id"] for h in history if h["topic_id"] == resolved_topic_id]
     result = topic_pool.build_topic_paper(pool, state.level if state else "basic", length=length, seen_order=seen_order)
     prof = adaptive_engine.student_profile(history)
-    t_theta = prof["topic_theta"].get(topic_id, (prof["theta"],))[0]
+    t_theta = prof["topic_theta"].get(resolved_topic_id, (prof["theta"],))[0]
     propensity = round(min(1.0, len(result["picks"]) / max(1, len(pool))), 4)
     picks_with_prop = [{**p, "propensity": propensity} for p in result["picks"]]
     _log_served_items(db, student_id, "topic", picks_with_prop, fallback_theta=t_theta)

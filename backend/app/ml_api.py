@@ -439,7 +439,7 @@ def ml_diagnostics(
             }
             for a, q in rows
         ]
-        now_utc = datetime.datetime.utcnow()
+        now_utc = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
         last_ts_by_topic: dict[str, datetime.datetime] = {}
         for a, q in rows:
             if a.timestamp is not None:

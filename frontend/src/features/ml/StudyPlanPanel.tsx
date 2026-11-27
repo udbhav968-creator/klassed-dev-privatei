@@ -138,7 +138,7 @@ export function StudyPlanPanel({
                       <td className="py-2.5 text-right">
                         <button
                           type="button"
-                          onClick={() => onPracticeTopic(act.topic_id)}
+                          onClick={() => onPracticeTopic(act.topic_id === "Thermodynamics" && act.subject ? `${act.topic_id} (${act.subject})` : act.topic_id)}
                           className="rounded-lg border border-brand-blue/30 bg-brand-blue/5 px-2.5 py-1 text-xs font-semibold text-brand-blue transition hover:bg-brand-blue hover:text-white"
                         >
                           Practice →

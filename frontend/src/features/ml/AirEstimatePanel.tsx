@@ -40,7 +40,7 @@ function ChapterRow({
         <td className="py-2 text-right">
           <button
             type="button"
-            onClick={() => onPracticeTopic(row.chapter)}
+            onClick={() => onPracticeTopic(row.chapter === "Thermodynamics" && row.subject ? `${row.chapter} (${row.subject})` : row.chapter)}
             className="rounded-lg border border-brand-blue/30 bg-brand-blue/5 px-2.5 py-1 text-xs font-semibold text-brand-blue transition hover:bg-brand-blue hover:text-white"
           >
             Practice →
