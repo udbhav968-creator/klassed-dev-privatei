@@ -1,3 +1,4 @@
+import os
 import random
 
 import numpy as np
@@ -9,13 +10,25 @@ def torch_available() -> bool:
     return importlib.util.find_spec("torch") is not None
 
 
+def get_device():
+    import torch
+
+    override = os.environ.get("KLASSED_DEVICE", "").strip().lower()
+    if override:
+        return torch.device(override)
+    return torch.device("cuda" if torch.cuda.is_available() else "cpu")
+
+
 def seed_everything(seed: int) -> None:
     import torch
 
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
-    torch.set_num_threads(1)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+    else:
+        torch.set_num_threads(1)
 
 
 def binary_auc(y_true: np.ndarray, p: np.ndarray) -> float:

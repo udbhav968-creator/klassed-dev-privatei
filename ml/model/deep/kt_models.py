@@ -4,7 +4,7 @@ import numpy as np
 import torch
 from torch import nn
 
-from .common import binary_log_loss, seed_everything
+from .common import binary_log_loss, get_device, seed_everything
 from .kt_baselines import (
     WARMUP_STEPS,
     feature_lr_predictions,
@@ -70,7 +70,7 @@ class SAKT(nn.Module):
         inter = ex + self.corr(correct.long())
         q = ex + self.gap(gap.unsqueeze(-1)) + self.pos[:, :n]
         kv = torch.cat([self.start.expand(b, 1, -1), inter[:, :-1]], dim=1) + self.pos[:, :n]
-        mask = torch.triu(torch.ones(n, n, dtype=torch.bool), diagonal=1)
+        mask = torch.triu(torch.ones(n, n, dtype=torch.bool, device=chapter.device), diagonal=1)
         x = q
         for block in self.blocks:
             x = block(x, kv, mask)
@@ -95,20 +95,28 @@ def build_model(kind: str, n_chapters: int, length: int):
 
 def predict_probs(model, tensors: dict, batch: int = 128) -> np.ndarray:
     model.eval()
+    device = next(model.parameters()).device
     out = []
     with torch.no_grad():
         for s in range(0, tensors["chapter"].shape[0], batch):
             sl = slice(s, s + batch)
-            logit = model(tensors["chapter"][sl], tensors["feats"][sl], tensors["gap"][sl], tensors["correct"][sl])
-            out.append(torch.sigmoid(logit).numpy())
+            logit = model(
+                tensors["chapter"][sl].to(device),
+                tensors["feats"][sl].to(device),
+                tensors["gap"][sl].to(device),
+                tensors["correct"][sl].to(device),
+            )
+            out.append(torch.sigmoid(logit).detach().cpu().numpy())
     return np.concatenate(out).astype(np.float64)
 
 
 def train_kt(kind: str, table: dict, train: dict, val: dict, epochs: int, seed: int, log=None):
     seed_everything(seed)
+    device = get_device()
     tr, va = to_tensors(table, train), to_tensors(table, val)
     length = tr["chapter"].shape[1]
     model, lr = build_model(kind, len(table["chapters"]), length)
+    model = model.to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-4)
     loss_fn = nn.BCEWithLogitsLoss()
     rng = np.random.default_rng(seed)
@@ -121,22 +129,25 @@ def train_kt(kind: str, table: dict, train: dict, val: dict, epochs: int, seed: 
         for s in range(0, n, 64):
             b = torch.from_numpy(order[s : s + 64])
             opt.zero_grad()
-            logit = model(tr["chapter"][b], tr["feats"][b], tr["gap"][b], tr["correct"][b])
-            loss_fn(logit, tr["correct"][b]).backward()
+            c_b = tr["correct"][b].to(device)
+            logit = model(tr["chapter"][b].to(device), tr["feats"][b].to(device), tr["gap"][b].to(device), c_b)
+            loss_fn(logit, c_b).backward()
             nn.utils.clip_grad_norm_(model.parameters(), 1.0)
             opt.step()
         p = predict_probs(model, va)
         ll = binary_log_loss(val["correct"][:, WARMUP_STEPS:], p[:, WARMUP_STEPS:])
         if log:
-            log(f"  {kind} epoch {epoch + 1}: val log-loss {ll:.4f} ({time.time() - started:.0f}s)")
+            log(f"  {kind} ({device.type}) epoch {epoch + 1}: val log-loss {ll:.4f} ({time.time() - started:.0f}s)")
         if ll < best - 1e-4:
             best, stale = ll, 0
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         else:
             stale += 1
             if stale >= 4:
                 break
-    model.load_state_dict(best_state)
+    model = model.to("cpu")
+    if best_state is not None:
+        model.load_state_dict(best_state)
     return model
 
 

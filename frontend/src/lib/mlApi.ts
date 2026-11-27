@@ -101,7 +101,8 @@ export function loadPaper(studentId: string, source?: PaperSource): Promise<Ques
   }
   if (source?.kind === "topic") {
     const length = source.length ? `&length=${source.length}` : "";
-    return getJson<QuestionOut[]>(`/students/${id}/topic_paper?topic_id=${encodeURIComponent(source.topicId)}${length}`);
+    const subject = source.subject ? `&subject=${encodeURIComponent(source.subject)}` : "";
+    return getJson<QuestionOut[]>(`/students/${id}/topic_paper?topic_id=${encodeURIComponent(source.topicId)}${subject}${length}`);
   }
   return api.getNextPaper(studentId);
 }

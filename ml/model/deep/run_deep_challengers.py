@@ -8,9 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-from .common import torch_available
+from .common import get_device, torch_available
 from .gate import decide_kt
-from .run_dense_challengers import CANDIDATES_TO_CONSIDER
+from .run_dense_challengers import CANDIDATES_TO_CONSIDER, REPORT_PATH as DENSE_REPORT_PATH
 
 MODEL_DIR = Path(__file__).resolve().parents[1]
 DEEP_DIR = MODEL_DIR / "deep"
@@ -149,6 +149,30 @@ def assemble_report(text_report: dict | None, kt_report: dict | None, chapter_re
         import torch
 
         versions["torch"] = torch.__version__
+        versions["device"] = str(get_device())
+    dense_block: dict = {
+        "status": "NOT_MEASURED_IN_THIS_REPORT",
+        "reason": "pretrained encoder weights come from a model hub that the build environment could not reach",
+        "how_to_run": "python -m model.deep.run_dense_challengers --models intfloat/multilingual-e5-small BAAI/bge-small-en-v1.5 BAAI/bge-m3",
+        "models_worth_trying": list(CANDIDATES_TO_CONSIDER),
+    }
+    if DENSE_REPORT_PATH.exists():
+        dense_raw = json.loads(DENSE_REPORT_PATH.read_text(encoding="utf-8"))
+        sem = [r for r in dense_raw.get("results", []) if r.get("semantic")]
+        if sem:
+            dense_block = {
+                "status": "MEASURED_ON_GPU",
+                "report_path": DENSE_REPORT_PATH.name,
+                "models_evaluated": [
+                    {
+                        "encoder": r["encoder"],
+                        "retrieval_top1": r["retrieval"]["top1_chapter_accuracy"],
+                        "retrieval_top3": r["retrieval"]["top3_chapter_accuracy"],
+                        "difficulty_macro_f1": r["difficulty"]["challengers"]["dense_embedding_logreg"]["all_rows"]["macro_f1"],
+                    }
+                    for r in sem
+                ],
+            }
     return {
         "generated_by": "python -m model.deep.run_deep_challengers",
         "environment": versions,
@@ -156,12 +180,7 @@ def assemble_report(text_report: dict | None, kt_report: dict | None, chapter_re
         "text_difficulty": text_report,
         "chapter_classification": chapter_report,
         "knowledge_tracing": kt_report,
-        "dense_encoders": {
-            "status": "NOT_MEASURED_IN_THIS_REPORT",
-            "reason": "pretrained encoder weights come from a model hub that the build environment could not reach",
-            "how_to_run": "python -m model.deep.run_dense_challengers --models intfloat/multilingual-e5-small BAAI/bge-small-en-v1.5 BAAI/bge-m3",
-            "models_worth_trying": list(CANDIDATES_TO_CONSIDER),
-        },
+        "dense_encoders": dense_block,
         "real_students": real_attempt_stats()[0],
         "real_student_attempts": real_attempt_stats()[1],
     }

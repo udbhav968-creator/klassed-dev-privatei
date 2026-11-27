@@ -12,8 +12,10 @@ import argparse
 import csv
 from pathlib import Path
 
+from collections import defaultdict
 from sqlalchemy.orm import Session
 
+from .behavioral_psychometrics import match_serving_log_causal
 from .database import SessionLocal
 from .db_models import ExamSubmission, ServingLog, TestAttempt
 from .paths import PROJECT_ROOT
@@ -46,9 +48,9 @@ def export_attempts_to_csv(db: Session, output_path: Path = DEFAULT_OUTPUT) -> d
             if isinstance(resp, dict) and resp.get("question_id"):
                 telemetry_lookup[(sub.student_id, sub.paper_number, resp["question_id"])] = resp
 
-    serving_lookup: dict[tuple[str, str], ServingLog] = {}
+    serving_lists: dict[tuple[str, str], list[ServingLog]] = defaultdict(list)
     for lg in db.query(ServingLog).order_by(ServingLog.served_at, ServingLog.log_id).all():
-        serving_lookup[(lg.student_id, lg.question_id)] = lg
+        serving_lists[(lg.student_id, lg.question_id)].append(lg)
 
     attempts = (
         db.query(TestAttempt)
@@ -62,7 +64,7 @@ def export_attempts_to_csv(db: Session, output_path: Path = DEFAULT_OUTPUT) -> d
         for att in attempts:
             students.add(att.student_id)
             extra = telemetry_lookup.get((att.student_id, att.paper_number, att.question_id), {})
-            served = serving_lookup.get((att.student_id, att.question_id))
+            served = match_serving_log_causal(serving_lists, att.student_id, att.question_id, att.timestamp)
             writer.writerow({
                 "student_id": att.student_id,
                 "question_id": att.question_id,

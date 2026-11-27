@@ -69,7 +69,7 @@ export interface AirEstimateOptions {
 export type PaperSource =
   | { kind: "full" }
   | { kind: "adaptive"; length?: number }
-  | { kind: "topic"; topicId: string; length?: number };
+  | { kind: "topic"; topicId: string; subject?: string; length?: number };
 
 export interface TopicPoolRow {
   topic_id: string;

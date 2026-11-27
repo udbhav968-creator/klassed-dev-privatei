@@ -65,10 +65,12 @@ def char_ngram_encoder(docs: list[str]) -> Encoder:
 
 def sentence_transformer_encoder(model_name: str = DEFAULT_EMBEDDING_MODEL, batch_size: int = 64) -> Encoder:
     try:
+        import torch
         from sentence_transformers import SentenceTransformer
     except ImportError as exc:
         raise RuntimeError("pip install sentence-transformers torch (a GPU is recommended)") from exc
-    model = SentenceTransformer(model_name)
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model = SentenceTransformer(model_name, device=device, trust_remote_code=True)
     return lambda texts: model.encode(texts, batch_size=batch_size, normalize_embeddings=True, show_progress_bar=False)
 
 

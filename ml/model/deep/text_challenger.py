@@ -18,7 +18,7 @@ from ..difficulty_model_v21_text import (
     featurize_with_text,
 )
 from ..sample_paper_ingestion import load_accepted_sample_rows
-from .common import seed_everything
+from .common import get_device, seed_everything
 from .compare import build_comparison
 
 MAX_LEN = 160
@@ -65,7 +65,7 @@ def sparse_text_pipeline() -> ColumnTransformer:
 def to_torch_sparse(m) -> torch.Tensor:
     m = m.tocoo()
     idx = torch.from_numpy(np.vstack([m.row, m.col]).astype(np.int64))
-    return torch.sparse_coo_tensor(idx, torch.from_numpy(m.data.astype(np.float32)), m.shape)
+    return torch.sparse_coo_tensor(idx, torch.from_numpy(m.data.astype(np.float32)), m.shape).coalesce()
 
 
 class TextCNN(nn.Module):
@@ -119,21 +119,23 @@ def class_weights(y: np.ndarray, n_classes: int = 3) -> torch.Tensor:
     return torch.tensor(len(y) / (n_classes * np.maximum(counts, 1.0)), dtype=torch.float32)
 
 
-def make_batch(arch: str, X, tab: np.ndarray, idx: np.ndarray):
+def make_batch(arch: str, X, tab: np.ndarray, idx: np.ndarray, device=None):
     t = torch.from_numpy(tab[idx])
-    if arch == "sparse_mlp":
-        return to_torch_sparse(X[idx]), t
-    return torch.from_numpy(X[idx]), t
+    x = to_torch_sparse(X[idx]) if arch == "sparse_mlp" else torch.from_numpy(X[idx])
+    if device is not None:
+        return x.to(device), t.to(device)
+    return x, t
 
 
 def predict_logits(model, arch: str, X, tab: np.ndarray, idx: np.ndarray, batch: int = 256) -> np.ndarray:
     model.eval()
+    device = next(model.parameters()).device
     out = []
     with torch.no_grad():
         for s in range(0, len(idx), batch):
             b = idx[s : s + batch]
-            x, t = make_batch(arch, X, tab, b)
-            out.append(model(x, t).numpy())
+            x, t = make_batch(arch, X, tab, b, device=device)
+            out.append(model(x, t).detach().cpu().numpy())
     return np.concatenate(out)
 
 
@@ -156,14 +158,16 @@ def fit_temperature(logits: np.ndarray, y: np.ndarray) -> float:
 
 def train_one(arch: str, X, tab: np.ndarray, y: np.ndarray, tr: np.ndarray, va: np.ndarray, vocab_size: int, n_sparse: int, epochs: int, seed: int, n_classes: int = 3):
     seed_everything(seed)
+    device = get_device()
     if arch == "textcnn":
         model, lr = TextCNN(vocab_size, tab.shape[1], n_classes=n_classes), 2e-3
     elif arch == "transformer":
         model, lr = TextTransformer(vocab_size, tab.shape[1], n_classes=n_classes), 1e-3
     else:
         model, lr = SparseMLP(n_sparse, tab.shape[1], n_classes=n_classes), 1e-3
+    model = model.to(device)
     opt = torch.optim.AdamW(model.parameters(), lr=lr, weight_decay=1e-2)
-    loss_fn = nn.CrossEntropyLoss(weight=class_weights(y[tr], n_classes), label_smoothing=0.05)
+    loss_fn = nn.CrossEntropyLoss(weight=class_weights(y[tr], n_classes).to(device), label_smoothing=0.05)
     rng = np.random.default_rng(seed)
     best, best_state, stale = float("inf"), None, 0
     for _ in range(epochs):
@@ -171,20 +175,22 @@ def train_one(arch: str, X, tab: np.ndarray, y: np.ndarray, tr: np.ndarray, va: 
         order = rng.permutation(tr)
         for s in range(0, len(order), 64):
             b = order[s : s + 64]
-            x, t = make_batch(arch, X, tab, b)
+            x, t = make_batch(arch, X, tab, b, device=device)
             opt.zero_grad()
-            loss_fn(model(x, t), torch.from_numpy(y[b])).backward()
+            loss_fn(model(x, t), torch.from_numpy(y[b]).to(device)).backward()
             opt.step()
         val = softmax(predict_logits(model, arch, X, tab, va))
         nll = -float(np.mean(np.log(np.clip(val[np.arange(len(va)), y[va]], 1e-9, 1.0))))
         if nll < best - 1e-4:
             best, stale = nll, 0
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            best_state = {k: v.detach().cpu().clone() for k, v in model.state_dict().items()}
         else:
             stale += 1
             if stale >= 3:
                 break
-    model.load_state_dict(best_state)
+    model = model.to("cpu")
+    if best_state is not None:
+        model.load_state_dict(best_state)
     logits_va = predict_logits(model, arch, X, tab, va)
     return model, fit_temperature(logits_va, y[va])
 

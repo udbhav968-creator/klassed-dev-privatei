@@ -155,21 +155,57 @@ def _ece_10bin(preds: list[float], outcomes: list[int]) -> float | None:
     return round(ece, 4)
 
 
+def _as_naive_utc(dt) -> object:
+    if dt is None:
+        return None
+    if getattr(dt, "tzinfo", None) is not None:
+        import datetime
+
+        return dt.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def match_serving_log_causal(
+    serve_lists: dict[tuple[str, str], list[ServingLog]],
+    student_id: str,
+    question_id: str,
+    attempt_ts,
+) -> ServingLog | None:
+    """Match an attempt to the latest ServingLog served at or before attempt_ts (never a future serve)."""
+    candidates = serve_lists.get((student_id, question_id))
+    if not candidates:
+        return None
+    att_t = _as_naive_utc(attempt_ts)
+    if att_t is None:
+        return candidates[-1]
+    import datetime
+
+    cutoff = att_t + datetime.timedelta(seconds=5)
+    matched: ServingLog | None = None
+    for lg in candidates:
+        lg_t = _as_naive_utc(lg.served_at)
+        if lg_t is None or lg_t <= cutoff:
+            matched = lg
+        else:
+            break
+    return matched
+
+
 def compute_live_calibration(db: Session) -> dict:
     logs = db.query(ServingLog).order_by(ServingLog.served_at, ServingLog.log_id).all()
     attempts = db.query(TestAttempt).order_by(TestAttempt.timestamp, TestAttempt.attempt_id).all()
 
-    # Index latest serving log per (student_id, question_id)
-    latest_serve: dict[tuple[str, str], ServingLog] = {}
+    # Chronological serve lists per (student_id, question_id) for strict causal matching
+    serves_by_key: dict[tuple[str, str], list[ServingLog]] = defaultdict(list)
     for lg in logs:
-        latest_serve[(lg.student_id, lg.question_id)] = lg
+        serves_by_key[(lg.student_id, lg.question_id)].append(lg)
 
     matched_preds: list[float] = []
     matched_outcomes: list[int] = []
     by_arm: dict[str, dict] = defaultdict(lambda: {"preds": [], "outcomes": [], "propensities": []})
 
     for att in attempts:
-        lg = latest_serve.get((att.student_id, att.question_id))
+        lg = match_serving_log_causal(serves_by_key, att.student_id, att.question_id, att.timestamp)
         if lg is None or lg.predicted_p_correct is None:
             continue
         p = float(lg.predicted_p_correct)

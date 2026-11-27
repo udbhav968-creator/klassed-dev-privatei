@@ -72,19 +72,25 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     names = [None] if args.offline_standin else args.models
     results = []
+    errors = []
     for name in names:
         print(f"running {name or 'offline stand-in'} ...", flush=True)
-        results.append(run_one(name, args.limit))
+        try:
+            results.append(run_one(name, args.limit))
+        except Exception as exc:
+            print(f"failed {name or 'offline stand-in'}: {type(exc).__name__}: {exc}", flush=True)
+            errors.append({"encoder": name or "offline_standin", "error": f"{type(exc).__name__}: {exc}"})
     report = {
         "protocol": "retrieval: the production retriever's held-out questions; difficulty: v2.1's folds and labels",
         "production_reference": {"retrieval_top1": 0.3491, "retrieval_top3": 0.5344, "difficulty_accuracy": 0.8218, "difficulty_macro_f1": 0.769},
         "models_worth_trying": list(CANDIDATES_TO_CONSIDER),
         "note": "scores are only comparable for semantic encoders when limit is not set; no encoder is promoted by this report",
         "results": results,
+        "errors": errors,
     }
     REPORT_PATH.write_text(json.dumps(report, indent=2), encoding="utf-8")
     print(json.dumps({r["encoder"]: {"retrieval_top1": r["retrieval"]["top1_chapter_accuracy"], "difficulty_macro_f1": r["difficulty"]["challengers"]["dense_embedding_logreg"]["all_rows"]["macro_f1"]} for r in results}, indent=2))
-    return 0
+    return 0 if results else 1
 
 
 if __name__ == "__main__":

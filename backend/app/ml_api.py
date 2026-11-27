@@ -444,9 +444,14 @@ def ml_diagnostics(
         last_ts_by_topic: dict[str, datetime.datetime] = {}
         for a, q in rows:
             if a.timestamp is not None:
+                ts_naive = (
+                    a.timestamp.astimezone(datetime.timezone.utc).replace(tzinfo=None)
+                    if a.timestamp.tzinfo is not None
+                    else a.timestamp
+                )
                 prev = last_ts_by_topic.get(q.topic_id)
-                if prev is None or a.timestamp > prev:
-                    last_ts_by_topic[q.topic_id] = a.timestamp
+                if prev is None or ts_naive > prev:
+                    last_ts_by_topic[q.topic_id] = ts_naive
 
         topic_items: dict[str, list[tuple[str, str]]] = defaultdict(list)
         for qid, tid, diff in db.query(Question.question_id, Question.topic_id, Question.difficulty).all():
@@ -534,7 +539,12 @@ def student_telemetry(
 ):
     if not db.query(Student).filter_by(student_id=student_id).first():
         raise HTTPException(status_code=404, detail="Student not found")
-    return _build_student_telemetry(db, student_id, paper_number=paper_number)
+    watermark = _student_watermark(db, student_id)
+    cache_key = ("telemetry", student_id, paper_number, watermark)
+    return ml_cache.get_or_compute(
+        cache_key,
+        lambda: _build_student_telemetry(db, student_id, paper_number=paper_number),
+    )
 
 
 @router.get("/mlops/live_calibration")
