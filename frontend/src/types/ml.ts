@@ -2,10 +2,20 @@
 export type AirStatus = "ok" | "insufficient_evidence_for_air" | "no_scored_responses";
 export type Trend = "rising" | "falling" | "stable" | null;
 
+export interface PaperYearScenario {
+  general_cutoff: number;
+  candidates_appeared: number;
+  score_on_reference_scale: number;
+  percentile: number;
+  air: number;
+}
+
 export interface AirNumbers {
   estimate: number;
   range_90: [number, number];
   percentile: number;
+  paper_year_scenarios?: Record<string, PaperYearScenario>;
+  paper_year_spread?: [number, number];
   range_if_assumptions_wrong: [number, number];
   display: {
     estimate: number;
@@ -67,4 +77,51 @@ export interface TopicPoolRow {
   questions: number;
   by_tier: { basic: number; medium: number; advanced: number };
   non_repeating_papers: number;
+}
+
+export interface SocraticRemediation {
+  question_id: string;
+  topic_id: string;
+  subtopic_tag: string;
+  ncert_reference: string;
+  retrieval_confidence: number;
+  core_concept_anchor: string;
+  key_formulas: string[];
+  misconception_diagnosis: string;
+  distractor_trap_taxonomy: string;
+  socratic_guiding_questions: string[];
+  guided_derivation_steps: string[];
+  prerequisite_chain: string[];
+  retrieval_latency_ms: number;
+  qa_engine_mode: string;
+  multilingual_support?: {
+    language: string;
+    chapter_hi: string;
+    subject_hi: string;
+    trap_label_hi: string;
+    trap_explanation_hi: string;
+    core_terms: string[];
+    socratic_tip_hi: string;
+  } | null;
+}
+
+export interface MlDiagnostics {
+  student_id: string;
+  irt_profile: {
+    theta: number;
+    theta_sem: number;
+    answers_used: number;
+  };
+  topic_progression: {
+    topic_id: string;
+    level: "basic" | "medium" | "advanced";
+    pace_flag: string;
+    streak: number;
+    topic_theta: number;
+    topic_theta_sem: number;
+    mastery_estimate: number;
+    last_3_results: boolean[];
+  }[];
+  dina_cognitive_profile: Record<string, unknown>;
+  study_plan: Record<string, unknown>;
 }

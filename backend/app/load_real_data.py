@@ -39,7 +39,7 @@ def extract_year(paper_source: str) -> int:
 
 
 def load(question_bank_path: str, wipe_existing: bool = False):
-    with open(question_bank_path) as f:
+    with open(question_bank_path, encoding="utf-8") as f:
         questions = json.load(f)
 
     init_db()

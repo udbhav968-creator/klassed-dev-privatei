@@ -16,7 +16,13 @@ const statusStyle: Record<string, string> = {
   UNLIKELY: "bg-midnight-900/5 text-midnight-700/60",
 };
 
-function ChapterRow({ row }: { row: FocusChapter }) {
+function ChapterRow({
+  row,
+  onPracticeTopic,
+}: {
+  row: FocusChapter;
+  onPracticeTopic?: (topicId: string) => void;
+}) {
   return (
     <tr className="border-t border-midnight-900/[0.06]">
       <td className="py-2 pr-3 text-sm font-medium text-midnight-950">
@@ -29,21 +35,43 @@ function ChapterRow({ row }: { row: FocusChapter }) {
       </td>
       <td className="py-2 pr-3 text-sm text-midnight-950">{row.expected_questions_per_neet_paper.toFixed(1)}</td>
       <td className="py-2 pr-3 text-xs text-midnight-700/60">{row.pyq_trend ? trendLabel[row.pyq_trend] : "-"}</td>
-      <td className="py-2 text-sm font-semibold text-brand-blue">+{row.marks_at_stake_if_target_reached.toFixed(1)} marks</td>
+      <td className="py-2 pr-3 text-sm font-semibold text-brand-blue">+{row.marks_at_stake_if_target_reached.toFixed(1)} marks</td>
+      {onPracticeTopic && (
+        <td className="py-2 text-right">
+          <button
+            type="button"
+            onClick={() => onPracticeTopic(row.chapter)}
+            className="rounded-lg border border-brand-blue/30 bg-brand-blue/5 px-2.5 py-1 text-xs font-semibold text-brand-blue transition hover:bg-brand-blue hover:text-white"
+          >
+            Practice →
+          </button>
+        </td>
+      )}
     </tr>
   );
 }
 
-export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: string; refreshKey?: number }) {
+export function AirEstimatePanel({
+  studentId,
+  refreshKey = 0,
+  paperNumber,
+  onPracticeTopic,
+}: {
+  studentId: string;
+  refreshKey?: number;
+  paperNumber?: number;
+  onPracticeTopic?: (topicId: string) => void;
+}) {
   const [data, setData] = useState<AirEstimate | null>(null);
   const [error, setError] = useState<string>("");
   const [loading, setLoading] = useState(true);
+  const [syllabusMode, setSyllabusMode] = useState<"all" | "nmc_reduced">("all");
 
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
     setError("");
-    getAirEstimate(studentId)
+    getAirEstimate(studentId, { paperNumber, syllabusMode })
       .then((result) => {
         if (!cancelled) setData(result);
       })
@@ -56,7 +84,7 @@ export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: str
     return () => {
       cancelled = true;
     };
-  }, [studentId, refreshKey]);
+  }, [studentId, refreshKey, paperNumber, syllabusMode]);
 
   if (loading) {
     return (
@@ -83,19 +111,40 @@ export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: str
   }
 
   const focus = (data.focus_chapters ?? []).filter((c) => c.in_syllabus).slice(0, 5);
+  const yearScenarios = data.air?.paper_year_scenarios ? Object.entries(data.air.paper_year_scenarios) : [];
 
   return (
     <Card className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-midnight-950">Rank estimate</p>
-        <span className="inline-flex items-center rounded-full bg-signal-pending/15 px-2.5 py-1 text-xs font-semibold text-amber-700">Indicative, not a prediction</span>
+        <div className="flex items-center gap-2">
+          <p className="text-sm font-semibold text-midnight-950">
+            {paperNumber ? `Paper ${paperNumber} · Rank estimate` : "Rank estimate"}
+          </p>
+          <span className="inline-flex items-center rounded-full bg-signal-pending/15 px-2.5 py-1 text-xs font-semibold text-amber-700">Indicative, not a prediction</span>
+        </div>
+        <div className="inline-flex rounded-full border border-midnight-900/10 bg-midnight-900/[0.03] p-0.5 text-xs">
+          <button
+            type="button"
+            onClick={() => setSyllabusMode("all")}
+            className={`rounded-full px-2.5 py-1 font-medium transition ${syllabusMode === "all" ? "bg-midnight-950 text-white" : "text-midnight-700/70 hover:text-midnight-950"}`}
+          >
+            Full NEET
+          </button>
+          <button
+            type="button"
+            onClick={() => setSyllabusMode("nmc_reduced")}
+            className={`rounded-full px-2.5 py-1 font-medium transition ${syllabusMode === "nmc_reduced" ? "bg-midnight-950 text-white" : "text-midnight-700/70 hover:text-midnight-950"}`}
+          >
+            NMC Reduced
+          </button>
+        </div>
       </div>
 
       {data.air ? (
-        <div className="grid gap-4 sm:grid-cols-3">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div>
             <p className="text-3xl font-semibold text-brand-blue">about {inr(data.air.display.estimate)}</p>
-            <p className="text-xs text-midnight-700/60">estimated All-India Rank</p>
+            <p className="text-xs text-midnight-700/60">estimated All-India Rank ({data.air.percentile.toFixed(1)}%ile)</p>
           </div>
           <div>
             <p className="text-xl font-semibold text-midnight-950">
@@ -109,15 +158,40 @@ export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: str
             </p>
             <p className="text-xs text-midnight-700/60">NEET-scale marks{data.mock_difficulty ? ` (this paper was ${data.mock_difficulty.verdict})` : ""}</p>
           </div>
+          <div>
+            <p className="text-xl font-semibold text-midnight-950">
+              {data.scores?.raw_marks_this_attempt !== undefined ? `${data.scores.raw_marks_this_attempt} marks` : "-"}
+            </p>
+            <p className="text-xs text-midnight-700/60">raw +4/−1 score this attempt</p>
+          </div>
         </div>
       ) : (
-        <p className="text-sm text-midnight-950">{data.reason ?? "Not enough evidence for a rank yet."}</p>
+        <div className="space-y-1">
+          <p className="text-sm text-midnight-950">{data.reason ?? "Not enough evidence for a rank yet."}</p>
+          {data.scores?.raw_marks_this_attempt !== undefined && (
+            <p className="text-xs text-midnight-700/60">Raw +4/−1 score this attempt: {data.scores.raw_marks_this_attempt} marks.</p>
+          )}
+        </div>
       )}
 
       {data.air && (
-        <p className="text-xs text-midnight-700/60">
-          If the difficulty assumptions are off, the range widens to {inr(data.air.display.range_if_assumptions_wrong[0])} to {inr(data.air.display.range_if_assumptions_wrong[1])}.
-        </p>
+        <div className="space-y-2">
+          <p className="text-xs text-midnight-700/60">
+            If the difficulty assumptions are off, the range widens to {inr(data.air.display.range_if_assumptions_wrong[0])} to {inr(data.air.display.range_if_assumptions_wrong[1])}.
+          </p>
+          {yearScenarios.length > 0 && (
+            <div className="flex flex-wrap gap-2">
+              {yearScenarios.map(([year, sc]) => (
+                <span key={year} className="inline-flex items-center rounded-lg border border-midnight-900/10 bg-midnight-900/[0.02] px-2.5 py-1 text-xs text-midnight-950">
+                  <span className="font-semibold">NEET {year}</span>
+                  <span className="mx-1.5 text-midnight-700/40">·</span>
+                  <span>~AIR {inr(sc.air)}</span>
+                  <span className="ml-1.5 text-midnight-700/60">(cut-off {sc.general_cutoff})</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {data.reliability && (
@@ -130,7 +204,7 @@ export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: str
           <div className="flex flex-wrap gap-2">
             {data.college_reach.slice(0, 4).map((c) => (
               <span key={c.college_tier} className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle[c.status] ?? statusStyle.REACH}`}>
-                {c.college_tier}: {c.status.toLowerCase()}
+                {c.college_tier}: {c.status.toLowerCase()} ({Math.round(c.probability_percent)}%)
               </span>
             ))}
           </div>
@@ -147,12 +221,13 @@ export function AirEstimatePanel({ studentId, refreshKey = 0 }: { studentId: str
                 <th className="pb-1 pr-3 font-medium">Mastery</th>
                 <th className="pb-1 pr-3 font-medium">Questions per paper</th>
                 <th className="pb-1 pr-3 font-medium">Trend</th>
-                <th className="pb-1 font-medium">If you reach 85%</th>
+                <th className="pb-1 pr-3 font-medium">If you reach 85%</th>
+                {onPracticeTopic && <th className="pb-1 text-right font-medium">Action</th>}
               </tr>
             </thead>
             <tbody>
               {focus.map((row) => (
-                <ChapterRow key={`${row.subject}-${row.chapter}`} row={row} />
+                <ChapterRow key={`${row.subject}-${row.chapter}`} row={row} onPracticeTopic={onPracticeTopic} />
               ))}
             </tbody>
           </table>

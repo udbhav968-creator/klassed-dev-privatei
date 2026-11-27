@@ -1,5 +1,12 @@
 import type { QuestionOut } from "../types";
-import type { AirEstimate, AirEstimateOptions, PaperSource, TopicPoolRow } from "../types/ml";
+import type {
+  AirEstimate,
+  AirEstimateOptions,
+  MlDiagnostics,
+  PaperSource,
+  SocraticRemediation,
+  TopicPoolRow,
+} from "../types/ml";
 import { ApiError, api } from "./api";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
@@ -34,6 +41,26 @@ export function getAirEstimate(studentId: string, options: AirEstimateOptions = 
 
 export function getTopicPoolSummary(): Promise<TopicPoolRow[]> {
   return getJson<TopicPoolRow[]>("/topics/pool_summary");
+}
+
+export function getQuestionRemediation(
+  studentId: string,
+  questionId: string,
+  selectedOption?: string | null,
+  language: "en" | "hi" = "en",
+): Promise<SocraticRemediation> {
+  const params = new URLSearchParams();
+  if (selectedOption) params.set("selected_option", selectedOption);
+  params.set("language", language);
+  return getJson<SocraticRemediation>(
+    `/students/${encodeURIComponent(studentId)}/remediation/${encodeURIComponent(questionId)}?${params.toString()}`,
+  );
+}
+
+export function getMlDiagnostics(studentId: string, topKActions = 10): Promise<MlDiagnostics> {
+  return getJson<MlDiagnostics>(
+    `/students/${encodeURIComponent(studentId)}/ml_diagnostics?top_k_actions=${topKActions}`,
+  );
 }
 
 // One entry point for every paper type: full length (existing /next_paper), adaptive, or topic-wise.

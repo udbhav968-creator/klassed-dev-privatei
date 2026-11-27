@@ -9,8 +9,9 @@ import {
 } from "../../types";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
-import { loadPaper } from "../../lib/mlApi";
-import type { PaperSource } from "../../types/ml";
+import { getQuestionRemediation, loadPaper } from "../../lib/mlApi";
+import type { PaperSource, SocraticRemediation } from "../../types/ml";
+import { AirEstimatePanel } from "../ml/AirEstimatePanel";
 import { EXAM_DURATION_MS, EXAM_DURATION_SECONDS, readExamDraft, saveExamDraft } from "./examSession";
 
 interface ExamScreenProps {
@@ -18,6 +19,7 @@ interface ExamScreenProps {
   paperNumber: number;
   onExit: () => void;
   onStartNext: () => void;
+  onPracticeTopic?: (topicId: string) => void;
   initialAssessment?: boolean;
   source?: PaperSource;
 }
@@ -77,6 +79,7 @@ export function ExamScreen({
   paperNumber,
   onExit,
   onStartNext,
+  onPracticeTopic,
   initialAssessment = false,
   source,
 }: ExamScreenProps) {
@@ -411,7 +414,18 @@ export function ExamScreen({
   }
 
   if (loadState === "results" && review) {
-    return <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#f4f6f8] p-4 sm:p-8"><ResultsView review={review} totalInPaper={questions.length} onExit={onExit} onStartNext={onStartNext}/></div>;
+    return (
+      <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#f4f6f8] p-4 sm:p-8">
+        <ResultsView
+          studentId={studentId}
+          review={review}
+          totalInPaper={questions.length}
+          onExit={onExit}
+          onStartNext={onStartNext}
+          onPracticeTopic={onPracticeTopic}
+        />
+      </div>
+    );
   }
 
   const currentStatus = questionStatuses[index] ?? "not-visited";
@@ -668,9 +682,234 @@ function ConfirmSubmitDialog({ sections, onCancel, onConfirm }: {
   );
 }
 
-function ResultsView({ review, totalInPaper, onExit, onStartNext }: { review: PaperReviewOut; totalInPaper: number; onExit: () => void; onStartNext: () => void }) {
+function QuestionRemediationDrawer({
+  studentId,
+  questionId,
+  selectedOption,
+}: {
+  studentId: string;
+  questionId: string;
+  selectedOption?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [lang, setLang] = useState<"en" | "hi">("en");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [data, setData] = useState<SocraticRemediation | null>(null);
+
+  async function fetchHint(targetLang: "en" | "hi") {
+    setLoading(true);
+    setError("");
+    try {
+      const res = await getQuestionRemediation(studentId, questionId, selectedOption, targetLang);
+      setData(res);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load NCERT guidance.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleToggle() {
+    if (!open && !data) {
+      void fetchHint(lang);
+    }
+    setOpen((prev) => !prev);
+  }
+
+  function handleLanguageChange(nextLang: "en" | "hi") {
+    setLang(nextLang);
+    if (open) {
+      void fetchHint(nextLang);
+    }
+  }
+
+  return (
+    <div className="mt-3 border-t border-slate-100 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={handleToggle}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-brand-blue/30 bg-brand-blue/5 px-3 py-1.5 text-xs font-semibold text-brand-blue transition hover:bg-brand-blue hover:text-white"
+        >
+          <span>{open ? "Hide AI NCERT Hint" : "AI NCERT Hint & Trap Analysis"}</span>
+        </button>
+        {open && (
+          <div className="inline-flex rounded-full border border-slate-200 bg-slate-50 p-0.5 text-[11px]">
+            <button
+              type="button"
+              onClick={() => handleLanguageChange("en")}
+              className={`rounded-full px-2 py-0.5 font-semibold ${lang === "en" ? "bg-brand-navy text-white" : "text-slate-600"}`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => handleLanguageChange("hi")}
+              className={`rounded-full px-2 py-0.5 font-semibold ${lang === "hi" ? "bg-brand-navy text-white" : "text-slate-600"}`}
+            >
+              हिंदी
+            </button>
+          </div>
+        )}
+      </div>
+
+      {open && (
+        <div className="mt-3 rounded-xl border border-[#cde2ef] bg-[#f4f9fc] p-4 text-xs leading-5 text-slate-700">
+          {loading && <p className="text-slate-500">Loading NCERT Socratic guidance…</p>}
+          {error && <p className="text-rose-700">{error}</p>}
+          {!loading && data && (
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-brand-navy">{data.ncert_reference}</span>
+                <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-amber-800">
+                  {data.distractor_trap_taxonomy.replace(/_/g, " ")}
+                </span>
+              </div>
+
+              <p className="text-slate-800">{data.misconception_diagnosis}</p>
+
+              {data.multilingual_support && (
+                <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-2.5 text-slate-800">
+                  <p className="font-semibold text-amber-900">
+                    {data.multilingual_support.chapter_hi} ({data.multilingual_support.trap_label_hi})
+                  </p>
+                  {data.multilingual_support.trap_explanation_hi && (
+                    <p className="mt-1">{data.multilingual_support.trap_explanation_hi}</p>
+                  )}
+                  {data.multilingual_support.socratic_tip_hi && (
+                    <p className="mt-1 text-slate-700">{data.multilingual_support.socratic_tip_hi}</p>
+                  )}
+                </div>
+              )}
+
+              {data.key_formulas.length > 0 && (
+                <div>
+                  <p className="font-semibold text-brand-navy">Key NCERT formulas</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono text-[11px] text-slate-800">
+                    {data.key_formulas.slice(0, 3).map((formula, idx) => (
+                      <li key={idx}>{formula}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {data.socratic_guiding_questions.length > 0 && (
+                <div>
+                  <p className="font-semibold text-brand-navy">Think through it</p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4">
+                    {data.socratic_guiding_questions.map((prompt, idx) => (
+                      <li key={idx}>{prompt}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              {data.prerequisite_chain.length > 0 && (
+                <p className="text-[11px] text-slate-500">
+                  <span className="font-semibold text-slate-700">Prerequisites to revise:</span> {data.prerequisite_chain.join(" → ")}
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultsView({
+  studentId,
+  review,
+  totalInPaper,
+  onExit,
+  onStartNext,
+  onPracticeTopic,
+}: {
+  studentId: string;
+  review: PaperReviewOut;
+  totalInPaper: number;
+  onExit: () => void;
+  onStartNext: () => void;
+  onPracticeTopic?: (topicId: string) => void;
+}) {
   const unanswered = Math.max(0, totalInPaper - review.total_questions);
-  return <div className="mx-auto flex max-w-4xl flex-col gap-6"><div className="rounded-2xl bg-[#102f46] p-7 text-center text-white shadow-lg sm:p-10"><p className="text-sm font-medium text-white/65">Paper {review.paper_number} · Result summary</p><p className="mt-3 text-5xl font-bold">{review.correct_count}<span className="text-2xl text-white/55"> / {review.total_questions}</span></p><p className="mt-2 text-white/75">{review.score_percent}% correct</p>{unanswered > 0 && <p className="mt-2 text-xs text-white/55">{unanswered} question{unanswered === 1 ? "" : "s"} left unanswered</p>}</div><div><div className="mb-3"><h2 className="text-xl font-bold text-[#102f46]">Answer review</h2><p className="mt-1 text-sm text-slate-500">Review the correct answer and your submitted response.</p></div><div className="flex flex-col gap-3">{review.questions.map((q, i) => <Card key={q.question_id} className="p-5"><p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Question {i + 1} · {q.topic_id}</p><p className="mb-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{q.text}</p><div className="flex flex-col gap-2">{q.options.map((optionText, optIdx) => { const letter = OPTION_LETTERS[optIdx]; const correct = letter === q.correct_answer; const selected = letter === q.selected_option; const classes = correct ? "border-emerald-300 bg-emerald-50" : selected ? "border-rose-300 bg-rose-50" : "border-slate-200"; return <div key={optIdx} className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${classes}`}><span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-slate-300 text-[11px] font-bold">{letter.toUpperCase()}</span><span className="flex-1 text-slate-700">{optionText}</span>{correct && <span className="text-[11px] font-bold text-emerald-700">Correct answer</span>}{selected && !correct && <span className="text-[11px] font-bold text-rose-700">Your answer</span>}</div>; })}</div></Card>)}</div></div><div className="flex flex-col justify-center gap-3 pb-6 sm:flex-row"><Button variant="secondary" onClick={onExit}>Back to dashboard</Button><Button onClick={onStartNext}>Start another paper</Button></div></div>;
+  return (
+    <div className="mx-auto flex max-w-4xl flex-col gap-6">
+      <div className="rounded-2xl bg-[#102f46] p-7 text-center text-white shadow-lg sm:p-10">
+        <p className="text-sm font-medium text-white/65">Paper {review.paper_number} · Result summary</p>
+        <p className="mt-3 text-5xl font-bold">
+          {review.correct_count}
+          <span className="text-2xl text-white/55"> / {review.total_questions}</span>
+        </p>
+        <p className="mt-2 text-white/75">{review.score_percent}% correct</p>
+        {unanswered > 0 && (
+          <p className="mt-2 text-xs text-white/55">
+            {unanswered} question{unanswered === 1 ? "" : "s"} left unanswered
+          </p>
+        )}
+      </div>
+
+      <AirEstimatePanel
+        studentId={studentId}
+        paperNumber={review.paper_number}
+        onPracticeTopic={onPracticeTopic}
+      />
+
+      <div>
+        <div className="mb-3">
+          <h2 className="text-xl font-bold text-[#102f46]">Answer review</h2>
+          <p className="mt-1 text-sm text-slate-500">
+            Review the correct answer, your submitted response, and NCERT Socratic guidance on missed questions.
+          </p>
+        </div>
+        <div className="flex flex-col gap-3">
+          {review.questions.map((q, i) => (
+            <Card key={q.question_id} className="p-5">
+              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+                Question {i + 1} · {q.topic_id}
+              </p>
+              <p className="mb-4 whitespace-pre-wrap text-sm leading-7 text-slate-800">{q.text}</p>
+              <div className="flex flex-col gap-2">
+                {q.options.map((optionText, optIdx) => {
+                  const letter = OPTION_LETTERS[optIdx];
+                  const correct = letter === q.correct_answer.toLowerCase();
+                  const selected = letter === q.selected_option?.toLowerCase();
+                  const classes = correct
+                    ? "border-emerald-300 bg-emerald-50"
+                    : selected
+                      ? "border-rose-300 bg-rose-50"
+                      : "border-slate-200";
+                  return (
+                    <div key={optIdx} className={`flex items-center gap-3 rounded-lg border px-3 py-2.5 text-sm ${classes}`}>
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-slate-300 text-[11px] font-bold">
+                        {letter.toUpperCase()}
+                      </span>
+                      <span className="flex-1 text-slate-700">{optionText}</span>
+                      {correct && <span className="text-[11px] font-bold text-emerald-700">Correct answer</span>}
+                      {selected && !correct && <span className="text-[11px] font-bold text-rose-700">Your answer</span>}
+                    </div>
+                  );
+                })}
+              </div>
+              {!q.is_correct && (
+                <QuestionRemediationDrawer
+                  studentId={studentId}
+                  questionId={q.question_id}
+                  selectedOption={q.selected_option}
+                />
+              )}
+            </Card>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-col justify-center gap-3 pb-6 sm:flex-row">
+        <Button variant="secondary" onClick={onExit}>Back to dashboard</Button>
+        <Button onClick={onStartNext}>Start another paper</Button>
+      </div>
+    </div>
+  );
 }
 
 function InitialAssessmentResults({

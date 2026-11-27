@@ -1,6 +1,7 @@
 """
 End-to-end integration test: Saksham's backend (submit_full_paper, ExamSubmission)
-+ ML adaptive/topic endpoints + ML air_estimate.
++ adaptive step-down (hard -> medium -> easy, non-repeating)
++ ML adaptive/topic endpoints + ML air_estimate + Socratic RAG & ML diagnostics.
 
 Run from repo root:
     python backend/tests/test_e2e_saksham_submit_to_air.py
@@ -8,6 +9,7 @@ Run from repo root:
 import json
 import sys
 import uuid
+from collections import defaultdict
 from pathlib import Path
 
 BACKEND = Path(__file__).resolve().parents[1]
@@ -21,7 +23,15 @@ from sqlalchemy.pool import StaticPool  # noqa: E402
 
 from app import ml_api  # noqa: E402
 from app.database import get_db  # noqa: E402
-from app.db_models import Base, ExamSubmission, Question, Student, TestAttempt, Topic  # noqa: E402
+from app.db_models import (  # noqa: E402
+    Base,
+    ExamSubmission,
+    Question,
+    Student,
+    StudentTopicState,
+    TestAttempt,
+    Topic,
+)
 from app.main import app as main_app  # noqa: E402
 from test_adaptive_engine import PARAMS  # noqa: E402
 
@@ -30,7 +40,7 @@ FORMS = json.loads((ML_ROOT / "model" / "assessment_forms.json").read_text(encod
 FORM0 = [q for q in FORMS[0]["question_ids"] if q in PARAMS]
 
 
-def setup_test_app():
+def _make_client_and_db():
     engine = create_engine(
         "sqlite:///:memory:",
         connect_args={"check_same_thread": False},
@@ -38,8 +48,21 @@ def setup_test_app():
     )
     TestingSession = sessionmaker(autocommit=False, autoflush=False, bind=engine)
     Base.metadata.create_all(bind=engine)
-
     db = TestingSession()
+
+    def override_get_db():
+        s = TestingSession()
+        try:
+            yield s
+        finally:
+            s.close()
+
+    main_app.dependency_overrides[get_db] = override_get_db
+    return TestClient(main_app), db
+
+
+def setup_test_app():
+    client, db = _make_client_and_db()
     topics_seen = set()
     for qid in FORM0:
         row = PARAMS[qid]
@@ -70,16 +93,7 @@ def setup_test_app():
         onboarded=True,
     ))
     db.commit()
-
-    def override_get_db():
-        s = TestingSession()
-        try:
-            yield s
-        finally:
-            s.close()
-
-    main_app.dependency_overrides[get_db] = override_get_db
-    return TestClient(main_app), db
+    return client, db
 
 
 def test_submit_full_paper_idempotency_and_air_estimate():
@@ -133,7 +147,22 @@ def test_submit_full_paper_idempotency_and_air_estimate():
     assert air_rep["status"] == "ok"
     assert air_rep["request"]["attempt_rows"] == answered_count
     assert air_rep["air"]["estimate"] >= 1
-    print(f"[PASS] test_submit_full_paper_idempotency_and_air_estimate (AIR={air_rep['air']['estimate']}, marks={air_rep['scores']['raw_marks_this_attempt']}/720)")
+    assert "paper_year_scenarios" in air_rep["air"]
+    assert {"2024", "2025", "2026"}.issubset(set(air_rep["air"]["paper_year_scenarios"].keys()))
+    assert len(air_rep["air"]["paper_year_spread"]) == 2
+    assert air_rep["reliability"]["statement"]
+    assert air_rep["sensitivity"] is not None
+    assert len(air_rep["focus_chapters"]) > 0
+
+    r_air_nmc = client.get("/students/S_TEST_1/air_estimate?paper_number=1&syllabus_mode=nmc_reduced")
+    assert r_air_nmc.status_code == 200, r_air_nmc.text
+    assert r_air_nmc.json()["syllabus_mode"] == "nmc_reduced"
+    assert r_air_nmc.json()["request"]["paper_number"] == 1
+
+    print(
+        f"[PASS] test_submit_full_paper_idempotency_and_air_estimate "
+        f"(AIR={air_rep['air']['estimate']}, marks={air_rep['scores']['raw_marks_this_attempt']}/720)"
+    )
     db.close()
 
 
@@ -169,7 +198,6 @@ def test_submit_full_paper_case_insensitive_answer_key():
 def test_adaptive_and_topic_papers_submit_through_full_paper_endpoint():
     client, db = setup_test_app()
 
-    # 1. Adaptive paper -> submit via Saksham's /papers/submit
     r_adapt = client.get("/students/S_TEST_1/adaptive_paper?length=15")
     assert r_adapt.status_code == 200, r_adapt.text
     adapt_qs = r_adapt.json()
@@ -187,7 +215,6 @@ def test_adaptive_and_topic_papers_submit_through_full_paper_endpoint():
     assert r_sub.status_code == 200, r_sub.text
     assert r_sub.json()["total_questions"] == 15
 
-    # 2. Topic paper -> submit via Saksham's /papers/submit
     topic_id = adapt_qs[0]["topic_id"]
     r_topic = client.get("/students/S_TEST_1/topic_paper", params={"topic_id": topic_id, "length": 5})
     assert r_topic.status_code == 200, r_topic.text
@@ -208,8 +235,298 @@ def test_adaptive_and_topic_papers_submit_through_full_paper_endpoint():
     db.close()
 
 
+def test_difficulty_step_down_hard_to_medium_to_easy_and_non_repeating():
+    """
+    Core user flow:
+      - Student fails hard ('advanced') questions on a topic -> state drops to 'medium'
+        and next paper serves unseen 'medium' questions.
+      - Student fails 'medium' questions -> state drops to 'basic' (easy)
+        and next paper serves unseen 'basic' questions.
+      - Student gets 'basic' questions right -> state promotes back up to 'medium'.
+    """
+    client, db = _make_client_and_db()
+    target_topic = "Electrostatics"
+    db.add_all([
+        Topic(topic_id=target_topic, name=target_topic, subject="Physics"),
+        Topic(topic_id="Chemical Bonding", name="Chemical Bonding", subject="Chemistry"),
+        Topic(topic_id="Genetics", name="Genetics", subject="Biology"),
+    ])
+    db.add(Student(
+        student_id="S_STEP",
+        name="Step Student",
+        email="step@example.com",
+        password_hash="x",
+        onboarded=True,
+    ))
+    # Full CBT (/next_paper) needs >=45 Physics, >=45 Chemistry, >=90 Biology
+    for tier in ("basic", "medium", "advanced"):
+        for idx in range(1, 21):
+            db.add(Question(
+                question_id=f"Q_phy_{tier}_{idx}",
+                topic_id=target_topic,
+                difficulty=tier,
+                expected_time_seconds=60,
+                text=f"{target_topic} {tier} Q{idx}",
+                options=["A", "B", "C", "D"],
+                correct_answer="a",
+            ))
+    for idx in range(1, 51):
+        db.add(Question(
+            question_id=f"Q_chem_{idx}",
+            topic_id="Chemical Bonding",
+            difficulty="medium",
+            expected_time_seconds=60,
+            text=f"Chemistry Q{idx}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+    for idx in range(1, 96):
+        db.add(Question(
+            question_id=f"Q_bio_{idx}",
+            topic_id="Genetics",
+            difficulty="medium",
+            expected_time_seconds=60,
+            text=f"Biology Q{idx}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+    # Start student at advanced level on Electrostatics
+    db.add(StudentTopicState(
+        student_id="S_STEP",
+        topic_id=target_topic,
+        level="advanced",
+        streak=0,
+        last_3_results=[],
+        pace_flag="normal",
+    ))
+    db.commit()
+
+    # Paper 1: student attempts 2 advanced questions and misses both
+    p1_ids = ["Q_phy_advanced_1", "Q_phy_advanced_2"]
+    r1 = client.post("/students/S_STEP/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": [
+            {"question_id": qid, "selected_option": "b", "time_spent_ms": 55000}
+            for qid in p1_ids
+        ],
+    })
+    assert r1.status_code == 200, r1.text
+    db.expire_all()
+    st1 = db.query(StudentTopicState).filter_by(student_id="S_STEP", topic_id=target_topic).first()
+    assert st1.level == "medium", f"Expected step-down advanced->medium after 2 misses, got {st1.level}"
+
+    # Next paper (/next_paper Full CBT) should serve unseen 'medium' questions first for Electrostatics
+    r_next2 = client.get("/students/S_STEP/next_paper")
+    assert r_next2.status_code == 200, r_next2.text
+    next2_phy = [q for q in r_next2.json() if q["topic_id"] == target_topic]
+    assert len(next2_phy) == 45
+    next2_ids = {q["question_id"] for q in next2_phy}
+    assert next2_ids.isdisjoint(set(p1_ids)), "Next paper repeated questions already attempted in Paper 1"
+    medium_in_next2 = [q for q in next2_phy if q["difficulty"] == "medium"]
+    assert len(medium_in_next2) == 20, f"Expected all 20 unseen medium questions first, got {len(medium_in_next2)}"
+
+    # Paper 2: student misses 2 of the served medium questions
+    p2_ids = [q["question_id"] for q in medium_in_next2[:2]]
+    r2 = client.post("/students/S_STEP/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 2,
+        "answers": [
+            {"question_id": qid, "selected_option": "c", "time_spent_ms": 65000}
+            for qid in p2_ids
+        ],
+    })
+    assert r2.status_code == 200, r2.text
+    db.expire_all()
+    st2 = db.query(StudentTopicState).filter_by(student_id="S_STEP", topic_id=target_topic).first()
+    assert st2.level == "basic", f"Expected step-down medium->basic after 2 misses, got {st2.level}"
+
+    # Paper 3 (/next_paper Full CBT) should serve all 20 unseen 'basic' (easy) questions first!
+    r_next3 = client.get("/students/S_STEP/next_paper")
+    assert r_next3.status_code == 200, r_next3.text
+    next3_phy = [q for q in r_next3.json() if q["topic_id"] == target_topic]
+    seen_so_far = set(p1_ids + p2_ids)
+    next3_ids = {q["question_id"] for q in next3_phy}
+    assert next3_ids.isdisjoint(seen_so_far), "Paper 3 repeated questions from Paper 1 or Paper 2"
+    basic_in_next3 = [q for q in next3_phy if q["difficulty"] == "basic"]
+    assert len(basic_in_next3) == 20, f"Expected all 20 unseen basic (easy) questions first, got {len(basic_in_next3)}"
+
+    # Recovery: student gets 3 basic questions right -> promotes back to 'medium'
+    p3_ids = [q["question_id"] for q in basic_in_next3[:3]]
+    r3 = client.post("/students/S_STEP/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 3,
+        "answers": [
+            {"question_id": qid, "selected_option": "a", "time_spent_ms": 40000}
+            for qid in p3_ids
+        ],
+    })
+    assert r3.status_code == 200, r3.text
+    db.expire_all()
+    st3 = db.query(StudentTopicState).filter_by(student_id="S_STEP", topic_id=target_topic).first()
+    assert st3.level == "medium", f"Expected promotion basic->medium after 3 right, got {st3.level}"
+
+    print("[PASS] test_difficulty_step_down_hard_to_medium_to_easy_and_non_repeating (advanced -> medium -> basic -> medium)")
+    db.close()
+
+
+def test_irt_adaptive_paper_steps_down_and_increases_weak_topic_share():
+    """
+    IRT /adaptive_paper check:
+      - Pick a real topic with basic, medium, and advanced items in PARAMS.
+      - Student fails advanced items on weak topic and succeeds on strong topic.
+      - Next /adaptive_paper lowers weak topic's theta, avoids repeating failed items,
+        and serves easier items (lower mean IRT b) with more allocation to the weak topic.
+    """
+    client, db = _make_client_and_db()
+    by_topic_tier = defaultdict(lambda: defaultdict(list))
+    for qid, row in PARAMS.items():
+        tier = row[5] if len(row) > 5 else "medium"
+        by_topic_tier[row[3]][tier].append((qid, row))
+
+    rich_topics = [
+        tid for tid, tiers in by_topic_tier.items()
+        if len(tiers["basic"]) >= 3 and len(tiers["medium"]) >= 3 and len(tiers["advanced"]) >= 3
+    ]
+    assert len(rich_topics) >= 2, "Need at least 2 topics with all 3 tiers in PARAMS"
+    weak_topic, strong_topic = rich_topics[0], rich_topics[1]
+
+    for tid in (weak_topic, strong_topic):
+        sample_row = by_topic_tier[tid]["medium"][0][1]
+        db.add(Topic(topic_id=tid, name=tid, subject=sample_row[4] if len(sample_row) > 4 else "Physics"))
+        for tier in ("basic", "medium", "advanced"):
+            for qid, row in by_topic_tier[tid][tier][:6]:
+                db.add(Question(
+                    question_id=qid,
+                    topic_id=tid,
+                    difficulty=tier,
+                    expected_time_seconds=60,
+                    text=f"Question {qid}",
+                    options=["A", "B", "C", "D"],
+                    correct_answer="a",
+                ))
+    db.add(Student(
+        student_id="S_IRT",
+        name="IRT Student",
+        email="irt@example.com",
+        password_hash="x",
+        onboarded=True,
+    ))
+    db.commit()
+
+    # Fail 3 advanced items on weak_topic, ace 3 advanced items on strong_topic
+    weak_failed = [qid for qid, _ in by_topic_tier[weak_topic]["advanced"][:3]]
+    strong_aced = [qid for qid, _ in by_topic_tier[strong_topic]["advanced"][:3]]
+    failed_mean_b = sum(PARAMS[qid][1] for qid in weak_failed) / len(weak_failed)
+
+    answers = [
+        {"question_id": qid, "selected_option": "b", "time_spent_ms": 70000}
+        for qid in weak_failed
+    ] + [
+        {"question_id": qid, "selected_option": "a", "time_spent_ms": 35000}
+        for qid in strong_aced
+    ]
+    r_sub = client.post("/students/S_IRT/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": answers,
+    })
+    assert r_sub.status_code == 200, r_sub.text
+
+    r_diag = client.get("/students/S_IRT/ml_diagnostics")
+    assert r_diag.status_code == 200, r_diag.text
+    prog_by_topic = {row["topic_id"]: row for row in r_diag.json()["topic_progression"]}
+    weak_theta = prog_by_topic[weak_topic]["topic_theta"]
+    strong_theta = prog_by_topic[strong_topic]["topic_theta"]
+    assert weak_theta < strong_theta, f"Weak topic theta ({weak_theta}) must drop below strong topic theta ({strong_theta})"
+
+    r_exp = client.get("/students/S_IRT/adaptive_paper/explain?length=10")
+    assert r_exp.status_code == 200, r_exp.text
+    exp = r_exp.json()
+    weak_alloc = exp["allocation"].get(weak_topic, 0)
+    strong_alloc = exp["allocation"].get(strong_topic, 0)
+    assert exp["repeats"] == 0
+    assert weak_alloc >= strong_alloc, f"Weak topic alloc ({weak_alloc}) must be >= strong topic alloc ({strong_alloc})"
+
+    r_next = client.get("/students/S_IRT/adaptive_paper?length=10")
+    assert r_next.status_code == 200, r_next.text
+    served = r_next.json()
+    served_ids = {q["question_id"] for q in served}
+    assert served_ids.isdisjoint(set(weak_failed + strong_aced)), "Adaptive paper must not repeat attempted questions"
+    weak_served = [q for q in served if q["topic_id"] == weak_topic]
+    assert len(weak_served) >= 2
+    served_weak_mean_b = sum(PARAMS[q["question_id"]][1] for q in weak_served) / len(weak_served)
+    assert served_weak_mean_b < failed_mean_b, (
+        f"Expected easier items on {weak_topic} after failing hard items "
+        f"(served mean b={served_weak_mean_b:.2f} vs failed mean b={failed_mean_b:.2f})"
+    )
+
+    print(
+        f"[PASS] test_irt_adaptive_paper_steps_down_and_increases_weak_topic_share "
+        f"({weak_topic}: theta={weak_theta:.2f} vs {strong_theta:.2f}, "
+        f"failed_b={failed_mean_b:.2f} -> served_b={served_weak_mean_b:.2f}, "
+        f"alloc={weak_alloc} vs {strong_alloc})"
+    )
+    db.close()
+
+
+def test_socratic_remediation_and_ml_diagnostics_endpoints():
+    client, db = setup_test_app()
+    sample_qs = FORM0[:12]
+    answers = [
+        {
+            "question_id": qid,
+            "selected_option": "b" if i % 2 == 0 else "a",
+            "time_spent_ms": 50000,
+        }
+        for i, qid in enumerate(sample_qs)
+    ]
+    r_sub = client.post("/students/S_TEST_1/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": answers,
+    })
+    assert r_sub.status_code == 200, r_sub.text
+
+    wrong_qid = sample_qs[0]
+    r_en = client.get(f"/students/S_TEST_1/remediation/{wrong_qid}?selected_option=b&language=en")
+    assert r_en.status_code == 200, r_en.text
+    rem_en = r_en.json()
+    assert rem_en["question_id"] == wrong_qid
+    assert rem_en["ncert_reference"]
+    assert rem_en["misconception_diagnosis"]
+    assert rem_en["distractor_trap_taxonomy"]
+    assert len(rem_en["socratic_guiding_questions"]) >= 1
+    assert len(rem_en["guided_derivation_steps"]) >= 1
+
+    r_hi = client.get(f"/students/S_TEST_1/remediation/{wrong_qid}?selected_option=b&language=hi")
+    assert r_hi.status_code == 200, r_hi.text
+    rem_hi = r_hi.json()
+    assert rem_hi["multilingual_support"] is not None
+    assert rem_hi["multilingual_support"]["language"] == "hi"
+    assert rem_hi["multilingual_support"]["chapter_hi"]
+
+    r_diag = client.get("/students/S_TEST_1/ml_diagnostics?top_k_actions=5")
+    assert r_diag.status_code == 200, r_diag.text
+    diag = r_diag.json()
+    assert diag["student_id"] == "S_TEST_1"
+    assert diag["irt_profile"]["answers_used"] == 12
+    assert len(diag["topic_progression"]) >= 1
+    assert isinstance(diag["dina_cognitive_profile"], dict) and len(diag["dina_cognitive_profile"]) > 0
+    assert isinstance(diag["study_plan"], dict) and len(diag["study_plan"]) > 0
+
+    print(
+        f"[PASS] test_socratic_remediation_and_ml_diagnostics_endpoints "
+        f"(trap={rem_en['distractor_trap_taxonomy']}, topics={len(diag['topic_progression'])})"
+    )
+    db.close()
+
+
 if __name__ == "__main__":
     test_submit_full_paper_idempotency_and_air_estimate()
     test_submit_full_paper_case_insensitive_answer_key()
     test_adaptive_and_topic_papers_submit_through_full_paper_endpoint()
-    print("\nALL 3 E2E SAKSHAM <-> ML MERGE TESTS PASSED!")
+    test_difficulty_step_down_hard_to_medium_to_easy_and_non_repeating()
+    test_irt_adaptive_paper_steps_down_and_increases_weak_topic_share()
+    test_socratic_remediation_and_ml_diagnostics_endpoints()
+    print("\nALL 6 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")

@@ -231,7 +231,11 @@ export default function App() {
       onLogout={handleSwitchAccount}
     >
       {view === "dashboard" && (
-        <Dashboard studentId={student.student_id} onStartPaper={handleStartPaper} />
+        <Dashboard
+          studentId={student.student_id}
+          onStartPaper={handleStartPaper}
+          onPracticeTopic={handleStartTopic}
+        />
       )}
       {view === "exam" && (
         <ExamScreen
@@ -241,6 +245,7 @@ export default function App() {
           source={paperSource}
           onExit={() => setView("dashboard")}
           onStartNext={() => startPaper(paperSource)}
+          onPracticeTopic={handleStartTopic}
         />
       )}
       {view === "tests" && (
@@ -261,7 +266,11 @@ export default function App() {
         </section>
       )}
       {view === "analytics" && (
-        <Dashboard studentId={student.student_id} onStartPaper={handleStartPaper} />
+        <Dashboard
+          studentId={student.student_id}
+          onStartPaper={handleStartPaper}
+          onPracticeTopic={handleStartTopic}
+        />
       )}
       {view === "guide" && (
         <GuidePage />

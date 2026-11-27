@@ -10,7 +10,15 @@ type LoadState = "loading" | "ready" | "error";
 type DashboardTab = "overview" | "subjects" | "topics" | "activity";
 const subjectOrder = ["Physics", "Chemistry", "Biology"];
 
-export function Dashboard({ studentId, onStartPaper }: { studentId: string; onStartPaper: () => void }) {
+export function Dashboard({
+  studentId,
+  onStartPaper,
+  onPracticeTopic,
+}: {
+  studentId: string;
+  onStartPaper: () => void;
+  onPracticeTopic?: (topicId: string) => void;
+}) {
   const [topics, setTopics] = useState<TopicState[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [initialAssessment, setInitialAssessment] = useState<InitialAssessment | null>(null);
@@ -120,7 +128,13 @@ export function Dashboard({ studentId, onStartPaper }: { studentId: string; onSt
         ))}
       </nav>
 
-      {activeTab === "overview" && <AirEstimatePanel studentId={studentId} refreshKey={refreshKey} />}
+      {activeTab === "overview" && (
+        <AirEstimatePanel
+          studentId={studentId}
+          refreshKey={refreshKey}
+          onPracticeTopic={onPracticeTopic}
+        />
+      )}
 
       {(activeTab === "overview" || activeTab === "subjects") && (
         <section aria-label="Performance summary">
