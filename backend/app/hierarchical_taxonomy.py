@@ -23,6 +23,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
 
+import joblib
 import numpy as np
 from sklearn.calibration import CalibratedClassifierCV
 from sklearn.feature_extraction.text import TfidfVectorizer
@@ -38,6 +39,7 @@ ML_ROOT = PROJECT_ROOT / "ml"
 PYQ_PATH = ML_ROOT / "data" / "tagged_questions" / "neet_questions_clean.json"
 SAMPLE_PATH = ML_ROOT / "data" / "tagged_questions" / "neet_samples_001_to_101_verified.json"
 REPORT_PATH = PROJECT_ROOT / "backend" / "model" / "hierarchical_taxonomy_v2_report.json"
+ARTIFACT_PATH = PROJECT_ROOT / "backend" / "model" / "hierarchical_taxonomy_v2.joblib"
 
 TARGET_PRECISION = 0.90
 MIN_THRESHOLD = 0.50
@@ -532,6 +534,29 @@ class HierarchicalTaxonomyPipeline:
         path.write_text(json.dumps(self.report, indent=2), encoding="utf-8")
         return path
 
+    def save_artifact(self, path: Path = ARTIFACT_PATH) -> Path:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        bundle = {
+            "subject_model": self.subject_model,
+            "chapter_models": self.chapter_models,
+            "chapter_thresholds": self.chapter_thresholds,
+            "subtopic_models": self.subtopic_models,
+            "report": self.report,
+        }
+        joblib.dump(bundle, path, compress=3)
+        return path
+
+    @classmethod
+    def from_artifact(cls, path: Path = ARTIFACT_PATH) -> "HierarchicalTaxonomyPipeline":
+        bundle = joblib.load(path)
+        inst = cls.__new__(cls)
+        inst.subject_model = bundle["subject_model"]
+        inst.chapter_models = bundle["chapter_models"]
+        inst.chapter_thresholds = bundle["chapter_thresholds"]
+        inst.subtopic_models = bundle["subtopic_models"]
+        inst.report = bundle["report"]
+        return inst
+
     def classify(
         self,
         question_text: str,
@@ -596,7 +621,12 @@ _CACHED_PIPELINE: HierarchicalTaxonomyPipeline | None = None
 def get_pipeline() -> HierarchicalTaxonomyPipeline:
     global _CACHED_PIPELINE
     if _CACHED_PIPELINE is None:
-        _CACHED_PIPELINE = HierarchicalTaxonomyPipeline()
+        if ARTIFACT_PATH.exists():
+            _CACHED_PIPELINE = HierarchicalTaxonomyPipeline.from_artifact(ARTIFACT_PATH)
+        else:
+            _CACHED_PIPELINE = HierarchicalTaxonomyPipeline()
+            _CACHED_PIPELINE.save_report()
+            _CACHED_PIPELINE.save_artifact()
     return _CACHED_PIPELINE
 
 
@@ -606,10 +636,72 @@ def load_saved_benchmark_report() -> dict | None:
     return None
 
 
+def build_serving_artifact_fast(path: Path = ARTIFACT_PATH) -> Path:
+    """Fit ONLY the final serving models using saved calibrated thresholds (~15s)."""
+    cr = _load_chapter_resolver_helpers()
+    pyqs, samples = _load_real_corpora()
+    saved_report = load_saved_benchmark_report()
+    if saved_report is None:
+        pipe = HierarchicalTaxonomyPipeline()
+        pipe.save_report()
+        return pipe.save_artifact(path)
+
+    resolver = cr.ChapterResolver(pyq_rows=pyqs)
+    subj_dedup: dict[str, tuple[str, str]] = {}
+    by_subject: dict[str, dict[str, tuple[str, str]]] = defaultdict(dict)
+    for r in pyqs:
+        s = r.get("subject")
+        if s in ("Physics", "Chemistry", "Biology"):
+            h = cr.content_hash(r)
+            txt = cr.item_text(r)
+            subj_dedup.setdefault(h, (txt, s))
+            by_subject[s].setdefault(h, (txt, r["chapter"]))
+    for r in samples:
+        s = r.get("subject")
+        route, lbl = resolver.label_route(s or "", r.get("chapter") or "")
+        if s in ("Physics", "Chemistry", "Biology") and route in ("exact", "alias") and lbl:
+            h = cr.content_hash(r)
+            txt = cr.item_text(r)
+            subj_dedup.setdefault(h, (txt, s))
+            by_subject[s].setdefault(h, (txt, lbl))
+
+    s_keys = sorted(subj_dedup)
+    subject_model = _v2_calibrated_svc_pipeline().fit([subj_dedup[k][0] for k in s_keys], [subj_dedup[k][1] for k in s_keys])
+
+    chapter_models: dict[str, Pipeline] = {}
+    chapter_thresholds: dict[str, float] = {}
+    for subj, items in sorted(by_subject.items()):
+        keys = sorted(items)
+        texts = [items[k][0] for k in keys]
+        labels = [items[k][1] for k in keys]
+        chapter_models[subj] = _eval_chapter_candidate(_v2_calibrated_svc_pipeline(), texts, labels, texts[:10], labels[:10])["fitted_model"]
+        chapter_thresholds[subj] = float(saved_report["stage2_chapter_by_subject"][subj]["conservative_serving_threshold"])
+
+    _, subtopic_models = run_stage3_subtopic_benchmark(pyqs, cr)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    joblib.dump(
+        {
+            "subject_model": subject_model,
+            "chapter_models": chapter_models,
+            "chapter_thresholds": chapter_thresholds,
+            "subtopic_models": subtopic_models,
+            "report": saved_report,
+        },
+        path,
+        compress=3,
+    )
+    return path
+
+
 if __name__ == "__main__":
+    if "--serving-only" in sys.argv:
+        art = build_serving_artifact_fast()
+        print(f"Built fast serving bundle -> {art} ({art.stat().st_size:,} bytes)")
+        sys.exit(0)
     pipe = HierarchicalTaxonomyPipeline()
     out = pipe.save_report()
-    print(f"Saved hierarchical taxonomy benchmark -> {out}")
+    art = pipe.save_artifact()
+    print(f"Saved hierarchical taxonomy benchmark -> {out} and serving bundle -> {art} ({art.stat().st_size:,} bytes)")
     print(json.dumps({
         "stage1_subject": {
             k: v for k, v in pipe.stage1_report.items() if k != "top_flagged_pyq_mislabels"

@@ -16,6 +16,7 @@ from collections import defaultdict
 from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, Field
 from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
@@ -544,6 +545,27 @@ def live_calibration(db: Session = Depends(get_db)):
 @router.get("/mlops/cache_stats")
 def cache_stats():
     return ml_cache.cache_stats()
+
+
+class ClassifyQuestionIn(BaseModel):
+    question_text: str = Field(min_length=5, max_length=5000)
+    options: list[str] = Field(default_factory=list, max_length=6)
+    subject_hint: str | None = None
+
+
+@router.post("/ml/classify_question")
+def classify_question(payload: ClassifyQuestionIn):
+    from . import hierarchical_taxonomy
+
+    try:
+        pipe = hierarchical_taxonomy.get_pipeline()
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"Taxonomy model unavailable: {type(exc).__name__}: {exc}")
+    return pipe.classify(
+        question_text=payload.question_text,
+        options=payload.options,
+        subject_hint=payload.subject_hint,
+    )
 
 
 @router.get("/mlops/taxonomy_benchmark")
