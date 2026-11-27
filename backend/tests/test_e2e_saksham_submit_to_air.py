@@ -927,6 +927,39 @@ def test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs():
     db.close()
 
 
+def test_hierarchical_taxonomy_v2_benchmark_endpoint():
+    """
+    Verifies the 3-stage Subject -> Chapter -> Subtopic real-data benchmark report
+    and /mlops/taxonomy_benchmark endpoint.
+    """
+    client, db = _make_client_and_db()
+    r = client.get("/mlops/taxonomy_benchmark")
+    assert r.status_code == 200, r.text
+    rep = r.json()
+    assert rep["pipeline_version"] == "hierarchical-taxonomy-v2-cpu"
+    s1 = rep["stage1_subject"]
+    assert s1["holdout_accuracy"] >= 0.85
+    assert s1["flagged_pyq_cross_subject_mislabels_count"] >= 1
+
+    s2 = rep["stage2_chapter_by_subject"]
+    chem_v1 = s2["Chemistry"]["exact_v1_split"]["v1_word_lr"]["holdout_coverage_at_threshold"]
+    chem_v2 = s2["Chemistry"]["exact_v1_split"]["v2_dual_calibrated_svc"]["holdout_coverage_at_threshold"]
+    assert chem_v1 == 0.0 and chem_v2 > 0.10, f"Expected Chemistry v2 coverage >10% vs v1 0%, got {chem_v1} -> {chem_v2}"
+    phy_v1 = s2["Physics"]["exact_v1_split"]["v1_word_lr"]["holdout_coverage_at_threshold"]
+    phy_v2 = s2["Physics"]["exact_v1_split"]["v2_dual_calibrated_svc"]["holdout_coverage_at_threshold"]
+    assert phy_v2 > phy_v1
+
+    s3 = rep["stage3_subtopic_within_chapter"]
+    assert s3["overall_top1_accuracy"] >= 0.70
+    assert s3["overall_top3_accuracy"] >= 0.90
+
+    print(
+        f"[PASS] test_hierarchical_taxonomy_v2_benchmark_endpoint "
+        f"(Chem cov {chem_v1:.1%}->{chem_v2:.1%}, Phy {phy_v1:.1%}->{phy_v2:.1%}, Subtopic Top1={s3['overall_top1_accuracy']:.1%})"
+    )
+    db.close()
+
+
 if __name__ == "__main__":
     test_submit_full_paper_idempotency_and_air_estimate()
     test_submit_full_paper_case_insensitive_answer_key()
@@ -937,4 +970,5 @@ if __name__ == "__main__":
     test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export()
     test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache()
     test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs()
-    print("\nALL 9 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
+    test_hierarchical_taxonomy_v2_benchmark_endpoint()
+    print("\nALL 10 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")

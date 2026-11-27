@@ -93,3 +93,32 @@ Once real students use the platform:
 3. Run offline retraining gates:
    - **≥200 students & ≥20,000 attempts:** `python -m model.student_response_training` (fits real 3PL IRT MML-EM + BKT EM parameters with holdout log-loss/AUC/ECE gates).
    - **≥300 students:** Deep KT (GRU / SAKT) challenger gate vs IRT-EAP on real student sequences.
+
+---
+
+## 5. Completed Benchmark: 3-Stage Hierarchical Taxonomy v2 (`Subject → Chapter → Subtopic`)
+Implemented in `backend/app/hierarchical_taxonomy.py`, saved to `backend/model/hierarchical_taxonomy_v2_report.json`, and exposed via `GET /mlops/taxonomy_benchmark`. Trained & evaluated strictly on real Klassed PYQs (`2,400`) + verified sample papers (`16,689`), head-to-head against `chapter-resolver-v1` on the exact same deduplicated 20% holdout (`seed=20261116`) AND a stricter paper-grouped 20% holdout (`GroupShuffleSplit` by `paper_source`):
+
+### 5.1 Stage 2 — Subject-Conditioned Chapter Resolver (`v1` vs `v2` Dual `word(1,2) + char_wb(3,5)` + Calibrated Balanced `LinearSVC`)
+| Subject | `v1` Cov @ ≥90% Prec | **`v2` Cov @ ≥90% Prec** | `v1` Top-1 | **`v2` Top-1** | Paper-Grouped `v1 → v2` Cov | Quarantined Samples Safely Rescued |
+|---|---:|---:|---:|---:|---:|---:|
+| **Chemistry** | `0.00%` | **`13.49%`** | `59.13%` | **`62.10%`** | **`15.07% → 27.21%`** | **`+65`** |
+| **Physics** | `44.08%` | **`52.31%`** | `68.77%` | **`70.69%`** | **`39.24% → 47.32%`** | **`+91`** |
+| **Biology** | `9.78%` | **`19.93%`** | `56.64%` | **`60.52%`** | `7.26% → 6.90%` *(honest: paper shift still hard)* | **`+185`** |
+| **Total** | — | — | — | — | — | **`341` rescued at ≥90% precision** |
+
+### 5.2 Stage 1 — Subject Classifier & Cross-Subject PYQ Mislabel Discovery
+- **Paper-grouped holdout (`n=2,393`):** Accuracy **`87.46%`**, Macro-F1 **`0.8399`**.
+- **5-fold OOF audit on all `2,400` PYQs flagged `25` high-confidence (`p ≥ 0.85`) cross-subject mislabels**, exposing a systematic upstream numbering-offset bug (`CHEM_091..100` in 2024–2026 papers leaking Biology & Physics questions into Chemistry `Mole Concept / Stoichiometry`):
+  - `NEET2024_CHEM_100` (`p=0.9943`): AC circuit ideal inductor (**Physics**) labeled `Chemistry :: General Principles & Metallurgy`
+  - `NEET2025_CHEM_091` (`p=0.9569`): Mitochondrial ETC / Succinate dehydrogenase (**Biology**) labeled `Chemistry :: Mole Concept / Stoichiometry`
+  - `RENEET2026_CHEM_096` (`p=0.9551`): *"In water, frogs respire using"* (**Biology**) labeled `Chemistry :: States of Matter`
+  - `NEET2025_CHEM_099` (`p=0.9439`): Ex-situ conservation (**Biology**) labeled `Chemistry :: Mole Concept / Stoichiometry`
+  - `NEET2025_CHEM_098` (`p=0.9416`): Eukaryotic 80S vs Prokaryotic 70S ribosomes (**Biology**) labeled `Chemistry :: Mole Concept / Stoichiometry`
+  - `NEET2014_CHEM_079` (`p=0.9374`): Stress hormone glycogenolysis in liver (**Biology**) labeled `Chemistry :: Mole Concept / Stoichiometry`
+
+### 5.3 Stage 3 — Chapter-Conditioned Subtopic (`topic_tag`) Retriever (Paper-Grouped Holdout)
+- Indexed **`63` chapters** (avg `3.59` subtopics/chapter), evaluated **`55` chapters** (`622` held-out questions on unseen papers):
+  - **Top-1 Subtopic Accuracy:** **`73.79%`**
+  - **Top-3 Subtopic Accuracy:** **`98.23%`**
+

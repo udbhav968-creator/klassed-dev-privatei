@@ -546,6 +546,19 @@ def cache_stats():
     return ml_cache.cache_stats()
 
 
+@router.get("/mlops/taxonomy_benchmark")
+def taxonomy_benchmark():
+    from . import hierarchical_taxonomy
+
+    report = hierarchical_taxonomy.load_saved_benchmark_report()
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Taxonomy benchmark report not found. Run `python -m app.hierarchical_taxonomy` from backend/.",
+        )
+    return report
+
+
 @router.get("/mlops/model_provenance")
 def model_provenance():
     _, provenance, _ = _ml()
