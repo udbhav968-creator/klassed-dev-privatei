@@ -111,17 +111,34 @@ def generate_initial_assessment(db: Session) -> list[Question]:
     return paper
 
 
+def _canonical_chapter(topic_id: str) -> str:
+    for suffix in (" (Physics)", " (Chemistry)", " (Biology)"):
+        if topic_id.endswith(suffix):
+            return topic_id[: -len(suffix)]
+    return topic_id
+
+
 def _generate_full_cbt(db: Session, student_id: str, subject_by_topic: dict[str, str]) -> list[Question]:
     pools = _section_question_pools(db, subject_by_topic)
     state_map = _get_student_topic_states(db, student_id)
     seen_ids = _get_seen_question_ids(db, student_id)
+    split_counts: dict[str, int] = {}
+    for tid in subject_by_topic:
+        base = _canonical_chapter(tid)
+        split_counts[base] = split_counts.get(base, 0) + 1
+
     paper = []
     for subject, required in NEET_SECTION_LENGTHS.items():
-        weights = {
-            topic: weight
-            for topic, weight in _TOPIC_IMPORTANCE.items()
-            if subject_by_topic.get(topic) == subject
-        }
+        weights = {}
+        for tid, subj in subject_by_topic.items():
+            if subj != subject:
+                continue
+            if tid in _TOPIC_IMPORTANCE:
+                weights[tid] = _TOPIC_IMPORTANCE[tid]
+            else:
+                base = _canonical_chapter(tid)
+                if base in _TOPIC_IMPORTANCE:
+                    weights[tid] = _TOPIC_IMPORTANCE[base] / max(1, split_counts.get(base, 1))
         allocations = allocate_questions(required, weights) if weights else {}
         paper.extend(_select_questions(pools[subject], state_map, allocations, required, seen_ids=seen_ids))
     return paper

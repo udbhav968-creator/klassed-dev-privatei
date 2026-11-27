@@ -7,6 +7,7 @@ import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/Ini
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
 import { GuidePage } from "./features/guide/GuidePage";
+import { SettingsPage } from "./features/settings/SettingsPage";
 import { TopicPicker } from "./features/ml/TopicPicker";
 import { loadSession, clearSession } from "./lib/session";
 import { api } from "./lib/api";
@@ -184,25 +185,6 @@ export default function App() {
     );
   }
 
-  function PlaceholderSection({
-    title,
-    description,
-  }: {
-    title: string;
-    description: string;
-  }) {
-    return (
-      <section className="rounded-2xl border border-midnight-900/[0.08] bg-white p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-blue">Klassed</p>
-        <h1 className="mt-2 text-2xl font-semibold text-midnight-950">{title}</h1>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-midnight-700/65">{description}</p>
-        <div className="mt-6 rounded-xl border border-dashed border-midnight-900/15 bg-midnight-900/[0.02] px-5 py-8 text-center text-sm text-midnight-700/55">
-          This section is ready for its full implementation.
-        </div>
-      </section>
-    );
-  }
-
   if (!assessmentCheckComplete) {
     return null;
   }
@@ -276,10 +258,7 @@ export default function App() {
         <GuidePage />
       )}
       {view === "settings" && (
-        <PlaceholderSection
-          title="Settings"
-          description="Manage your profile, membership information, and account preferences."
-        />
+        <SettingsPage student={student} onLogout={handleSwitchAccount} />
       )}
     </AppShell>
   );

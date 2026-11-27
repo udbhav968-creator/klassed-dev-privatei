@@ -287,7 +287,15 @@ def build_adaptive_paper(
         old.sort(key=lambda q: rank.get(q["question_id"], 0))
         for q in old[: length - len(picks)]:
             _, p, info = score_items(profile["theta"], [q])
-            picks.append({**q, "predicted_p": round(float(p[0]), 3), "information": round(float(info[0]), 3), "score": 0.0, "topic_theta": round(profile["theta"], 3), "repeat": True})
+            picks.append({
+                **q,
+                "predicted_p": round(float(p[0]), 3),
+                "information": round(float(info[0]), 3),
+                "score": 0.0,
+                "topic_theta": round(profile["theta"], 3),
+                "propensity": 1.0,
+                "repeat": True,
+            })
             repeats += 1
     rng.shuffle(picks)
     return {

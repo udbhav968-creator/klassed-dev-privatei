@@ -68,7 +68,7 @@ def build_analytics(db: Session, student_id: str) -> dict:
         "recent_attempts": recent_attempts,
         "initial_assessment": (
             {
-                "total_questions": 180,
+                "total_questions": len(assessment.question_ids) if assessment.question_ids else 180,
                 "answered_count": assessment.answered_count,
                 "correct_count": assessment.correct_count,
                 "score_percent": assessment.score_percent or 0.0,

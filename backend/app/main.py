@@ -162,17 +162,25 @@ def next_paper(student_id: str, db: Session = Depends(get_db)):
     subject_by_topic = get_topic_subjects(db)
     paper = generate_paper(db, student_id, subject_by_topic=subject_by_topic)
     if paper and db.query(Student).filter_by(student_id=student_id).first():
+        from collections import Counter
         from . import adaptive_api, adaptive_engine
 
         history = adaptive_api.load_history(db, student_id)
         prof = adaptive_engine.student_profile(history)
+        picked_per_topic = Counter(q.topic_id for q in paper)
+        pool_per_topic = {
+            tid: cnt
+            for tid, cnt in db.query(Question.topic_id, func.count(Question.question_id))
+            .group_by(Question.topic_id)
+            .all()
+        }
         picks = [
             {
                 "question_id": q.question_id,
                 "topic_id": q.topic_id,
                 "tier": q.difficulty,
                 "topic_theta": prof["topic_theta"].get(q.topic_id, (prof["theta"],))[0],
-                "propensity": round(min(1.0, 1.0 / max(1, len(paper))), 4),
+                "propensity": round(min(1.0, picked_per_topic[q.topic_id] / max(1, pool_per_topic.get(q.topic_id, 1))), 4),
             }
             for q in paper
         ]

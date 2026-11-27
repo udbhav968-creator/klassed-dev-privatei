@@ -725,8 +725,8 @@ def test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache
     ])
     db.commit()
 
-    # 2. Serve adaptive paper -> ServingLog must record predictions & propensities
-    r_adapt = client.get("/students/S_PROD/adaptive_paper?length=6")
+    # 2. Serve adaptive paper (all 12 items) -> ServingLog must record predictions & propensities deterministically
+    r_adapt = client.get("/students/S_PROD/adaptive_paper?length=12")
     assert r_adapt.status_code == 200, r_adapt.text
     served_qs = r_adapt.json()
     logs = db.query(ServingLog).filter_by(student_id="S_PROD").all()
@@ -799,6 +799,134 @@ def test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache
     db.close()
 
 
+def test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs():
+    """
+    Deep forensic & edge-case tests:
+      - Real elapsed_hours computed from DB timestamps (no hardcoded 0.0)
+      - Full CBT /next_paper allocates split Thermodynamics (Physics & Chemistry) with real per-topic propensity
+      - All-skipped paper handles 0 scored attempts with zero division errors
+      - Adversarial inputs (duplicate qid -> 422, invalid option -> 422, unknown student/question -> 404)
+      - Pool exhaustion repeat fallback logs propensity=1.0 (never None)
+    """
+    import datetime
+    from app.db_models import ServingLog
+
+    client, db = _make_client_and_db()
+    db.add_all([
+        Topic(topic_id="Thermodynamics (Physics)", name="Thermodynamics (Physics)", subject="Physics"),
+        Topic(topic_id="Thermodynamics (Chemistry)", name="Thermodynamics (Chemistry)", subject="Chemistry"),
+        Topic(topic_id="Genetics", name="Genetics", subject="Biology"),
+    ])
+    db.add(Student(
+        student_id="S_EDGE",
+        name="Edge Student",
+        email="edge@example.com",
+        password_hash="x",
+        onboarded=True,
+    ))
+    for i in range(1, 48):
+        db.add(Question(
+            question_id=f"E_TP_{i}",
+            topic_id="Thermodynamics (Physics)",
+            difficulty="medium",
+            expected_time_seconds=60,
+            text=f"Physics Thermodynamics Q{i}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+        db.add(Question(
+            question_id=f"E_TC_{i}",
+            topic_id="Thermodynamics (Chemistry)",
+            difficulty="medium",
+            expected_time_seconds=60,
+            text=f"Chemistry Thermodynamics Q{i}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+    for i in range(1, 93):
+        db.add(Question(
+            question_id=f"E_BIO_{i}",
+            topic_id="Genetics",
+            difficulty="medium",
+            expected_time_seconds=60,
+            text=f"Genetics Q{i}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+    db.commit()
+
+    # 1. Full CBT /next_paper must allocate split Thermodynamics (Physics & Chemistry) + log real per-topic propensity
+    r_cbt = client.get("/students/S_EDGE/next_paper")
+    assert r_cbt.status_code == 200, r_cbt.text
+    cbt_qs = r_cbt.json()
+    assert len(cbt_qs) == 180
+    tp_count = sum(1 for q in cbt_qs if q["topic_id"] == "Thermodynamics (Physics)")
+    tc_count = sum(1 for q in cbt_qs if q["topic_id"] == "Thermodynamics (Chemistry)")
+    assert tp_count == 45 and tc_count == 45, f"Expected 45 each for split Thermodynamics, got {tp_count}, {tc_count}"
+    cbt_logs = db.query(ServingLog).filter_by(student_id="S_EDGE", paper_mode="full_cbt").all()
+    assert len(cbt_logs) == 180
+    # Real per-topic propensity is 45/47 (~0.9574), NOT hardcoded 1/180 (~0.0056)
+    tp_log = next(lg for lg in cbt_logs if lg.topic_id == "Thermodynamics (Physics)")
+    assert tp_log.propensity_score > 0.5, f"Expected real per-topic propensity, got {tp_log.propensity_score}"
+
+    # 2. All-skipped paper submission (0 answered) -> clean 200, no ZeroDivisionError
+    r_skip = client.post("/students/S_EDGE/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": [
+            {"question_id": "E_TP_1", "selected_option": None, "time_spent_ms": 15000, "was_visited": True, "visit_count": 1},
+            {"question_id": "E_TP_2", "selected_option": None, "time_spent_ms": 0, "was_visited": False, "visit_count": 0},
+        ],
+    })
+    assert r_skip.status_code == 200, r_skip.text
+    assert r_skip.json()["total_questions"] == 0 and r_skip.json()["score_percent"] == 0.0
+    tel_skip = client.get("/students/S_EDGE/telemetry?paper_number=1").json()
+    assert tel_skip["overall"]["skipped_after_visit"] == 1 and tel_skip["overall"]["not_visited"] == 1
+
+    # 3. Backdated attempt (48h ago) -> /ml_diagnostics must compute real elapsed_hours (~48.0, not 0.0)
+    r_att = client.post("/students/S_EDGE/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 2,
+        "answers": [{"question_id": "E_TP_3", "selected_option": "a", "time_spent_ms": 40000}],
+    })
+    assert r_att.status_code == 200, r_att.text
+    att_row = db.query(TestAttempt).filter_by(student_id="S_EDGE", question_id="E_TP_3").first()
+    att_row.timestamp = datetime.datetime.utcnow() - datetime.timedelta(hours=48)
+    db.commit()
+    from app import ml_cache
+    ml_cache.clear_cache()
+
+    diag = client.get("/students/S_EDGE/ml_diagnostics").json()
+    tp_prog = next(p for p in diag["topic_progression"] if p["topic_id"] == "Thermodynamics (Physics)")
+    assert tp_prog["elapsed_hours_since_last_attempt"] >= 47.5, f"Expected ~48h elapsed, got {tp_prog['elapsed_hours_since_last_attempt']}"
+
+    # 4. Adversarial inputs -> clean 422 / 404 (never 500)
+    r_dup = client.post("/students/S_EDGE/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 3,
+        "answers": [
+            {"question_id": "E_TP_4", "selected_option": "a", "time_spent_ms": 10000},
+            {"question_id": "E_TP_4", "selected_option": "b", "time_spent_ms": 10000},
+        ],
+    })
+    assert r_dup.status_code == 422
+    r_bad_opt = client.post("/students/S_EDGE/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 4,
+        "answers": [{"question_id": "E_TP_5", "selected_option": "z", "time_spent_ms": 10000}],
+    })
+    assert r_bad_opt.status_code == 422
+    assert client.get("/students/NO_SUCH_STUDENT/telemetry").status_code == 404
+    assert client.get("/students/NO_SUCH_STUDENT/ml_diagnostics").status_code == 404
+    assert client.get("/students/S_EDGE/remediation/NO_SUCH_Q").status_code == 404
+
+    print(
+        f"[PASS] test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs "
+        f"(CBT split=45+45, propensity={tp_log.propensity_score}, elapsed_h={tp_prog['elapsed_hours_since_last_attempt']})"
+    )
+    db.close()
+
+
 if __name__ == "__main__":
     test_submit_full_paper_idempotency_and_air_estimate()
     test_submit_full_paper_case_insensitive_answer_key()
@@ -808,4 +936,5 @@ if __name__ == "__main__":
     test_socratic_remediation_and_ml_diagnostics_endpoints()
     test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export()
     test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache()
-    print("\nALL 8 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
+    test_deep_edge_cases_elapsed_hours_propensity_and_adversarial_inputs()
+    print("\nALL 9 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")

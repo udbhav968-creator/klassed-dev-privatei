@@ -8,6 +8,7 @@ Included through adaptive_api.router, so main.py needs no extra line.
 """
 from __future__ import annotations
 
+import datetime
 import json
 import re
 import sys
@@ -438,6 +439,18 @@ def ml_diagnostics(
             }
             for a, q in rows
         ]
+        now_utc = datetime.datetime.utcnow()
+        last_ts_by_topic: dict[str, datetime.datetime] = {}
+        for a, q in rows:
+            if a.timestamp is not None:
+                prev = last_ts_by_topic.get(q.topic_id)
+                if prev is None or a.timestamp > prev:
+                    last_ts_by_topic[q.topic_id] = a.timestamp
+
+        topic_items: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for qid, tid, diff in db.query(Question.question_id, Question.topic_id, Question.difficulty).all():
+            topic_items[tid].append((qid, diff))
+
         states = db.query(StudentTopicState).filter_by(student_id=student_id).all()
         topic_states_payload = []
         topic_progression = []
@@ -445,7 +458,20 @@ def ml_diagnostics(
             t_entry = irt_prof["topic_theta"].get(st.topic_id)
             t_theta = float(t_entry[0]) if t_entry else float(irt_prof["theta"])
             t_sem = float(t_entry[1]) if t_entry else float(irt_prof["theta_sem"])
-            mastery_est = round(float(adaptive_engine.p_correct(t_theta, 1.0, 0.0, 0.0)), 4)
+
+            items = topic_items.get(st.topic_id) or []
+            if items:
+                probs = [
+                    float(adaptive_engine.p_correct(t_theta, *adaptive_engine.item_params(qid, diff)[:2], 0.0))
+                    for qid, diff in items
+                ]
+                mastery_est = round(sum(probs) / len(probs), 4)
+            else:
+                mastery_est = round(float(adaptive_engine.p_correct(t_theta, 1.0, 0.0, 0.0)), 4)
+
+            last_ts = last_ts_by_topic.get(st.topic_id)
+            elapsed_hours = round(max(0.0, (now_utc - last_ts).total_seconds() / 3600.0), 2) if last_ts else 0.0
+
             topic_states_payload.append({
                 "topic_id": adaptive_engine.canonical_chapter_name(st.topic_id),
                 "mastery_prob": mastery_est,
@@ -454,7 +480,7 @@ def ml_diagnostics(
                 "level": st.level,
                 "pace_flag": st.pace_flag,
                 "streak": st.streak,
-                "elapsed_hours": 0.0,
+                "elapsed_hours": elapsed_hours,
             })
             topic_progression.append({
                 "topic_id": st.topic_id,
@@ -464,6 +490,7 @@ def ml_diagnostics(
                 "topic_theta": round(t_theta, 3),
                 "topic_theta_sem": round(t_sem, 3),
                 "mastery_estimate": mastery_est,
+                "elapsed_hours_since_last_attempt": elapsed_hours,
                 "last_3_results": list(st.last_3_results or []),
             })
         dina_profile = dina.compute_dina_and_rt_profile(attempt_records)

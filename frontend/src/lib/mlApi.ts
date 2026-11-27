@@ -71,6 +71,28 @@ export function getStudentTelemetry(studentId: string, paperNumber?: number): Pr
   );
 }
 
+export function getModelProvenance(): Promise<{
+  real_student_attempts: number;
+  student_training_status: string;
+  passed: boolean;
+  models: { id: string; name: string; basis: string; validated_on_real_students: boolean }[];
+}> {
+  return getJson("/mlops/model_provenance");
+}
+
+export function getLiveCalibration(): Promise<{
+  total_serving_logs: number;
+  total_test_attempts: number;
+  matched_served_attempts: number;
+  mean_predicted_p: number | null;
+  observed_accuracy: number | null;
+  brier_score: number | null;
+  ece_10bin: number | null;
+  drift_alert: boolean;
+}> {
+  return getJson("/mlops/live_calibration");
+}
+
 // One entry point for every paper type: full length (existing /next_paper), adaptive, or topic-wise.
 export function loadPaper(studentId: string, source?: PaperSource): Promise<QuestionOut[]> {
   const id = encodeURIComponent(studentId);
