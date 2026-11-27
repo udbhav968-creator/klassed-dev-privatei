@@ -12,6 +12,7 @@ import { Button } from "../../components/ui/Button";
 import { getQuestionRemediation, loadPaper } from "../../lib/mlApi";
 import type { PaperSource, SocraticRemediation } from "../../types/ml";
 import { AirEstimatePanel } from "../ml/AirEstimatePanel";
+import { ExamTelemetryPanel } from "../ml/ExamTelemetryPanel";
 import { EXAM_DURATION_MS, EXAM_DURATION_SECONDS, readExamDraft, saveExamDraft } from "./examSession";
 
 interface ExamScreenProps {
@@ -873,6 +874,11 @@ function ResultsView({
         studentId={studentId}
         paperNumber={review.paper_number}
         onPracticeTopic={onPracticeTopic}
+      />
+
+      <ExamTelemetryPanel
+        studentId={studentId}
+        paperNumber={review.paper_number}
       />
 
       <div>

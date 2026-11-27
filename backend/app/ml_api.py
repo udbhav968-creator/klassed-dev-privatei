@@ -18,7 +18,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
-from . import adaptive_engine
+from . import adaptive_engine, behavioral_psychometrics, ml_cache
 from .database import get_db
 from .db_models import ExamSubmission, Question, Student, StudentTopicState, TestAttempt, Topic
 from .paths import PROJECT_ROOT
@@ -265,6 +265,17 @@ def _build_student_telemetry(db: Session, student_id: str, paper_number: int | N
         })
     by_subtopic.sort(key=lambda r: (r["accuracy"] if r["accuracy"] is not None else -1.0, -r["skipped"], r["chapter"]))
 
+    irt_history = [
+        {
+            "question_id": e["question_id"],
+            "is_correct": bool(e["is_correct"]),
+            "topic_id": e["chapter"],
+            "tier": e["difficulty"],
+        }
+        for e in attempted_ev
+    ]
+    behavioral = behavioral_psychometrics.compute_behavioral_summary(events, irt_history)
+
     total_real_students = int(db.query(func.count(distinct(TestAttempt.student_id))).scalar() or 0)
     total_real_attempts = int(db.query(func.count(TestAttempt.attempt_id)).scalar() or 0)
 
@@ -286,6 +297,7 @@ def _build_student_telemetry(db: Session, student_id: str, paper_number: int | N
             "avg_time_attempted_sec": round(sum(e["time_spent_sec"] for e in attempted_ev) / len(attempted_ev), 2) if attempted_ev else 0.0,
             "avg_time_skipped_sec": round(sum(e["time_spent_sec"] for e in skipped_ev) / len(skipped_ev), 2) if skipped_ev else 0.0,
         },
+        "behavioral_psychometrics": behavioral,
         "by_question_type": by_question_type,
         "by_subtopic": by_subtopic,
         "question_log": events,
@@ -299,6 +311,16 @@ def _build_student_telemetry(db: Session, student_id: str, paper_number: int | N
             "ready_for_real_deep_kt_retrain": total_real_students >= 300,
         },
     }
+
+
+def _student_watermark(db: Session, student_id: str) -> tuple:
+    att_count, max_att_id = (
+        db.query(func.count(TestAttempt.attempt_id), func.max(TestAttempt.attempt_id))
+        .filter(TestAttempt.student_id == student_id)
+        .one()
+    )
+    sub_count = db.query(func.count(ExamSubmission.submission_id)).filter(ExamSubmission.student_id == student_id).scalar() or 0
+    return (id(db.get_bind()), int(att_count or 0), int(max_att_id or 0), int(sub_count))
 
 
 @router.get("/students/{student_id}/air_estimate")
@@ -323,19 +345,26 @@ def air_estimate(
         mode = syllabus.normalise_syllabus_mode(syllabus_mode)
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
-    rows = db.query(TestAttempt).filter_by(student_id=student_id).order_by(TestAttempt.timestamp, TestAttempt.attempt_id).all()
-    if not rows:
-        return {**air.build_air_report([], syllabus_mode=mode), "request": {"scope": scope, "paper_number": None, "attempt_rows": 0}}
-    if paper_number is None and scope == "all":
-        report = air.build_air_report([_as_response(a) for a in rows], syllabus_mode=mode)
-        return {**report, "request": {"scope": "all", "paper_number": None, "attempt_rows": len(rows)}}
-    target = paper_number if paper_number is not None else rows[-1].paper_number
-    current = [_as_response(a) for a in rows if a.paper_number == target]
-    if not current:
-        raise HTTPException(status_code=404, detail="No attempt found for this paper number")
-    history = [_as_response(a) for a in rows if a.paper_number != target]
-    report = air.build_air_report(current, history, syllabus_mode=mode)
-    return {**report, "request": {"scope": "paper" if paper_number is not None else "latest", "paper_number": target, "attempt_rows": len(rows)}}
+
+    watermark = _student_watermark(db, student_id)
+    cache_key = ("air_estimate", student_id, scope, paper_number, mode, watermark)
+
+    def _compute():
+        rows = db.query(TestAttempt).filter_by(student_id=student_id).order_by(TestAttempt.timestamp, TestAttempt.attempt_id).all()
+        if not rows:
+            return {**air.build_air_report([], syllabus_mode=mode), "request": {"scope": scope, "paper_number": None, "attempt_rows": 0}}
+        if paper_number is None and scope == "all":
+            report = air.build_air_report([_as_response(a) for a in rows], syllabus_mode=mode)
+            return {**report, "request": {"scope": "all", "paper_number": None, "attempt_rows": len(rows)}}
+        target = paper_number if paper_number is not None else rows[-1].paper_number
+        current = [_as_response(a) for a in rows if a.paper_number == target]
+        if not current:
+            raise HTTPException(status_code=404, detail="No attempt found for this paper number")
+        history = [_as_response(a) for a in rows if a.paper_number != target]
+        report = air.build_air_report(current, history, syllabus_mode=mode)
+        return {**report, "request": {"scope": "paper" if paper_number is not None else "latest", "paper_number": target, "attempt_rows": len(rows)}}
+
+    return ml_cache.get_or_compute(cache_key, _compute)
 
 
 @router.get("/students/{student_id}/remediation/{question_id}")
@@ -363,7 +392,7 @@ def question_remediation(
     rag, _, _ = _ml_diagnostics_modules()
     return rag.generate_socratic_remediation(
         question_id=question.question_id,
-        topic_id=question.topic_id,
+        topic_id=adaptive_engine.canonical_chapter_name(question.topic_id),
         question_text=question.text,
         options=list(question.options or []),
         correct_answer=question.correct_answer,
@@ -381,84 +410,92 @@ def ml_diagnostics(
     if not db.query(Student).filter_by(student_id=student_id).first():
         raise HTTPException(status_code=404, detail="Student not found")
     _, dina, study_plan = _ml_diagnostics_modules()
-    rows = (
-        db.query(TestAttempt, Question)
-        .join(Question, TestAttempt.question_id == Question.question_id)
-        .filter(TestAttempt.student_id == student_id)
-        .order_by(TestAttempt.timestamp, TestAttempt.attempt_id)
-        .all()
-    )
-    history = [
-        {"question_id": a.question_id, "is_correct": bool(a.is_correct), "topic_id": q.topic_id, "tier": q.difficulty}
-        for a, q in rows
-    ]
-    irt_prof = adaptive_engine.student_profile(history)
-    attempt_records = [
-        {
-            "question_id": a.question_id,
-            "topic_id": q.topic_id,
-            "question_text": q.text,
-            "is_correct": bool(a.is_correct),
-            "time_taken_seconds": int(a.time_taken_seconds or 0),
-            "expected_time_seconds": int(q.expected_time_seconds or 60),
-            "difficulty": q.difficulty,
+    watermark = _student_watermark(db, student_id)
+    cache_key = ("ml_diagnostics", student_id, top_k_actions, watermark)
+
+    def _compute():
+        rows = (
+            db.query(TestAttempt, Question)
+            .join(Question, TestAttempt.question_id == Question.question_id)
+            .filter(TestAttempt.student_id == student_id)
+            .order_by(TestAttempt.timestamp, TestAttempt.attempt_id)
+            .all()
+        )
+        history = [
+            {"question_id": a.question_id, "is_correct": bool(a.is_correct), "topic_id": q.topic_id, "tier": q.difficulty}
+            for a, q in rows
+        ]
+        irt_prof = adaptive_engine.student_profile(history)
+        attempt_records = [
+            {
+                "question_id": a.question_id,
+                "topic_id": adaptive_engine.canonical_chapter_name(q.topic_id),
+                "question_text": q.text,
+                "is_correct": bool(a.is_correct),
+                "time_taken_seconds": int(a.time_taken_seconds or 0),
+                "expected_time_seconds": int(q.expected_time_seconds or 60),
+                "difficulty": q.difficulty,
+            }
+            for a, q in rows
+        ]
+        states = db.query(StudentTopicState).filter_by(student_id=student_id).all()
+        topic_states_payload = []
+        topic_progression = []
+        for st in states:
+            t_entry = irt_prof["topic_theta"].get(st.topic_id)
+            t_theta = float(t_entry[0]) if t_entry else float(irt_prof["theta"])
+            t_sem = float(t_entry[1]) if t_entry else float(irt_prof["theta_sem"])
+            mastery_est = round(float(adaptive_engine.p_correct(t_theta, 1.0, 0.0, 0.0)), 4)
+            topic_states_payload.append({
+                "topic_id": adaptive_engine.canonical_chapter_name(st.topic_id),
+                "mastery_prob": mastery_est,
+                "irt_theta": t_theta,
+                "confidence_interval": min(0.5, round(t_sem, 4)),
+                "level": st.level,
+                "pace_flag": st.pace_flag,
+                "streak": st.streak,
+                "elapsed_hours": 0.0,
+            })
+            topic_progression.append({
+                "topic_id": st.topic_id,
+                "level": st.level,
+                "pace_flag": st.pace_flag,
+                "streak": st.streak,
+                "topic_theta": round(t_theta, 3),
+                "topic_theta_sem": round(t_sem, 3),
+                "mastery_estimate": mastery_est,
+                "last_3_results": list(st.last_3_results or []),
+            })
+        dina_profile = dina.compute_dina_and_rt_profile(attempt_records)
+        plan = study_plan.compute_syllabus_coverage_and_improvement_plan(
+            student_id=student_id,
+            global_theta=float(irt_prof["theta"]),
+            topic_states=topic_states_payload,
+            attempt_records=attempt_records,
+            top_k_actions=top_k_actions,
+        )
+        telemetry = _build_student_telemetry(db, student_id)
+        return {
+            "student_id": student_id,
+            "experiment_arm": behavioral_psychometrics.assign_experiment_arm(student_id),
+            "irt_profile": {
+                "theta": round(float(irt_prof["theta"]), 3),
+                "theta_sem": round(float(irt_prof["theta_sem"]), 3),
+                "answers_used": irt_prof["answers_used"],
+            },
+            "topic_progression": sorted(topic_progression, key=lambda r: r["topic_theta"]),
+            "dina_cognitive_profile": dina_profile,
+            "study_plan": plan,
+            "attempt_telemetry": {
+                "overall": telemetry["overall"],
+                "behavioral_psychometrics": telemetry["behavioral_psychometrics"],
+                "by_question_type": telemetry["by_question_type"],
+                "weakest_subtopics": telemetry["by_subtopic"][:10],
+                "retraining_readiness": telemetry["retraining_readiness"],
+            },
         }
-        for a, q in rows
-    ]
-    states = db.query(StudentTopicState).filter_by(student_id=student_id).all()
-    topic_states_payload = []
-    topic_progression = []
-    for st in states:
-        t_entry = irt_prof["topic_theta"].get(st.topic_id)
-        t_theta = float(t_entry[0]) if t_entry else float(irt_prof["theta"])
-        t_sem = float(t_entry[1]) if t_entry else float(irt_prof["theta_sem"])
-        mastery_est = round(float(adaptive_engine.p_correct(t_theta, 1.0, 0.0, 0.0)), 4)
-        topic_states_payload.append({
-            "topic_id": st.topic_id,
-            "mastery_prob": mastery_est,
-            "irt_theta": t_theta,
-            "confidence_interval": min(0.5, round(t_sem, 4)),
-            "level": st.level,
-            "pace_flag": st.pace_flag,
-            "streak": st.streak,
-            "elapsed_hours": 0.0,
-        })
-        topic_progression.append({
-            "topic_id": st.topic_id,
-            "level": st.level,
-            "pace_flag": st.pace_flag,
-            "streak": st.streak,
-            "topic_theta": round(t_theta, 3),
-            "topic_theta_sem": round(t_sem, 3),
-            "mastery_estimate": mastery_est,
-            "last_3_results": list(st.last_3_results or []),
-        })
-    dina_profile = dina.compute_dina_and_rt_profile(attempt_records)
-    plan = study_plan.compute_syllabus_coverage_and_improvement_plan(
-        student_id=student_id,
-        global_theta=float(irt_prof["theta"]),
-        topic_states=topic_states_payload,
-        attempt_records=attempt_records,
-        top_k_actions=top_k_actions,
-    )
-    telemetry = _build_student_telemetry(db, student_id)
-    return {
-        "student_id": student_id,
-        "irt_profile": {
-            "theta": round(float(irt_prof["theta"]), 3),
-            "theta_sem": round(float(irt_prof["theta_sem"]), 3),
-            "answers_used": irt_prof["answers_used"],
-        },
-        "topic_progression": sorted(topic_progression, key=lambda r: r["topic_theta"]),
-        "dina_cognitive_profile": dina_profile,
-        "study_plan": plan,
-        "attempt_telemetry": {
-            "overall": telemetry["overall"],
-            "by_question_type": telemetry["by_question_type"],
-            "weakest_subtopics": telemetry["by_subtopic"][:10],
-            "retraining_readiness": telemetry["retraining_readiness"],
-        },
-    }
+
+    return ml_cache.get_or_compute(cache_key, _compute)
 
 
 @router.get("/students/{student_id}/telemetry")
@@ -470,6 +507,16 @@ def student_telemetry(
     if not db.query(Student).filter_by(student_id=student_id).first():
         raise HTTPException(status_code=404, detail="Student not found")
     return _build_student_telemetry(db, student_id, paper_number=paper_number)
+
+
+@router.get("/mlops/live_calibration")
+def live_calibration(db: Session = Depends(get_db)):
+    return behavioral_psychometrics.compute_live_calibration(db)
+
+
+@router.get("/mlops/cache_stats")
+def cache_stats():
+    return ml_cache.cache_stats()
 
 
 @router.get("/mlops/model_provenance")

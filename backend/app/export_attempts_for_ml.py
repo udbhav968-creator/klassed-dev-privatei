@@ -15,7 +15,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .database import SessionLocal
-from .db_models import ExamSubmission, TestAttempt
+from .db_models import ExamSubmission, ServingLog, TestAttempt
 from .paths import PROJECT_ROOT
 
 DEFAULT_OUTPUT = PROJECT_ROOT / "ml" / "data" / "training" / "student_attempts.csv"
@@ -31,6 +31,10 @@ FIELDNAMES = [
     "visit_count",
     "answer_changes",
     "marked_for_review",
+    "predicted_p_at_serve",
+    "theta_at_serve",
+    "propensity_score",
+    "policy_arm",
 ]
 
 
@@ -41,6 +45,10 @@ def export_attempts_to_csv(db: Session, output_path: Path = DEFAULT_OUTPUT) -> d
         for resp in (sub.responses or []):
             if isinstance(resp, dict) and resp.get("question_id"):
                 telemetry_lookup[(sub.student_id, sub.paper_number, resp["question_id"])] = resp
+
+    serving_lookup: dict[tuple[str, str], ServingLog] = {}
+    for lg in db.query(ServingLog).order_by(ServingLog.served_at, ServingLog.log_id).all():
+        serving_lookup[(lg.student_id, lg.question_id)] = lg
 
     attempts = (
         db.query(TestAttempt)
@@ -54,6 +62,7 @@ def export_attempts_to_csv(db: Session, output_path: Path = DEFAULT_OUTPUT) -> d
         for att in attempts:
             students.add(att.student_id)
             extra = telemetry_lookup.get((att.student_id, att.paper_number, att.question_id), {})
+            served = serving_lookup.get((att.student_id, att.question_id))
             writer.writerow({
                 "student_id": att.student_id,
                 "question_id": att.question_id,
@@ -66,6 +75,10 @@ def export_attempts_to_csv(db: Session, output_path: Path = DEFAULT_OUTPUT) -> d
                 "visit_count": extra.get("visit_count", 1),
                 "answer_changes": extra.get("answer_changes", 0),
                 "marked_for_review": int(bool(extra.get("marked_for_review", False))),
+                "predicted_p_at_serve": served.predicted_p_correct if served else "",
+                "theta_at_serve": served.student_theta_at_serve if served else "",
+                "propensity_score": served.propensity_score if served else "",
+                "policy_arm": served.policy_arm if served else "",
             })
 
     return {

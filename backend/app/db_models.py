@@ -95,3 +95,25 @@ class ExamSubmission(Base):
     initial_assessment_id = Column(Integer, ForeignKey("initial_assessments.assessment_id"), nullable=True)
     responses = Column(JSON, nullable=False)
     submitted_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+
+
+class ServingLog(Base):
+    """
+    Serve-time decision log for online calibration (live Brier/ECE drift)
+    and off-policy bandit evaluation (IPS / Doubly Robust propensity scores).
+    Additive table — never alters any existing schema.
+    """
+    __tablename__ = "serving_logs"
+
+    log_id = Column(Integer, primary_key=True, autoincrement=True)
+    student_id = Column(String, ForeignKey("students.student_id"), nullable=False, index=True)
+    paper_mode = Column(String, nullable=False)           # "adaptive" | "topic" | "full_cbt"
+    policy_arm = Column(String, nullable=False)           # deterministic A/B bucket + policy
+    question_id = Column(String, ForeignKey("questions.question_id"), nullable=False, index=True)
+    topic_id = Column(String, nullable=False)
+    difficulty = Column(String, nullable=False)
+    predicted_p_correct = Column(Float, nullable=True)
+    student_theta_at_serve = Column(Float, nullable=True)
+    propensity_score = Column(Float, nullable=True)       # P(question selected | candidate pool)
+    model_version = Column(String, nullable=False, default="irt_3pl_prior_v1")
+    served_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)

@@ -15,9 +15,9 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
-from . import adaptive_engine, ml_api, schemas, topic_pool
+from . import adaptive_engine, behavioral_psychometrics, ml_api, schemas, topic_pool
 from .database import get_db
-from .db_models import Question, Student, StudentTopicState, TestAttempt, Topic
+from .db_models import Question, ServingLog, Student, StudentTopicState, TestAttempt, Topic
 
 router = APIRouter(tags=["adaptive"])
 router.include_router(ml_api.router)
@@ -70,6 +70,37 @@ def _as_question_out(db: Session, picks: list[dict]) -> list[dict]:
     ]
 
 
+def _log_served_items(
+    db: Session,
+    student_id: str,
+    paper_mode: str,
+    picks: list[dict],
+    fallback_theta: float | None = None,
+) -> None:
+    if not picks:
+        return
+    arm = f"{paper_mode}:{behavioral_psychometrics.assign_experiment_arm(student_id)}"
+    for p in picks:
+        pred_p = p.get("predicted_p")
+        theta_t = p.get("topic_theta", fallback_theta)
+        if pred_p is None and theta_t is not None:
+            a, b, c, _ = adaptive_engine.item_params(p["question_id"], p.get("tier", "medium"))
+            pred_p = round(float(adaptive_engine.p_correct(theta_t, a, b, c)), 4)
+        db.add(ServingLog(
+            student_id=student_id,
+            paper_mode=paper_mode,
+            policy_arm=arm,
+            question_id=p["question_id"],
+            topic_id=p["topic_id"],
+            difficulty=p.get("tier") or p.get("difficulty") or "medium",
+            predicted_p_correct=float(pred_p) if pred_p is not None else None,
+            student_theta_at_serve=float(theta_t) if theta_t is not None else None,
+            propensity_score=float(p["propensity"]) if p.get("propensity") is not None else None,
+            model_version=behavioral_psychometrics.MODEL_VERSION,
+        ))
+    db.commit()
+
+
 @router.get("/students/{student_id}/adaptive_paper", response_model=list[schemas.QuestionOut])
 def adaptive_paper(student_id: str, length: int = Query(adaptive_engine.DEFAULT_LENGTH, ge=5, le=90), db: Session = Depends(get_db)):
     _require_student(db, student_id)
@@ -77,6 +108,7 @@ def adaptive_paper(student_id: str, length: int = Query(adaptive_engine.DEFAULT_
     result = adaptive_engine.build_adaptive_paper(load_pools(db), load_history(db, student_id), length=length, exposure=exposure, exposure_students=n_students)
     if not result["picks"]:
         raise HTTPException(status_code=409, detail="No questions available for an adaptive paper")
+    _log_served_items(db, student_id, "adaptive", result["picks"], fallback_theta=result["profile"]["theta"])
     return _as_question_out(db, result["picks"])
 
 
@@ -104,8 +136,14 @@ def topic_paper(student_id: str, topic_id: str, length: int = Query(topic_pool.D
     if not pool:
         raise HTTPException(status_code=409, detail="This topic has no questions yet")
     state = db.query(StudentTopicState).filter_by(student_id=student_id, topic_id=topic_id).first()
-    seen_order = [h["question_id"] for h in load_history(db, student_id) if h["topic_id"] == topic_id]
+    history = load_history(db, student_id)
+    seen_order = [h["question_id"] for h in history if h["topic_id"] == topic_id]
     result = topic_pool.build_topic_paper(pool, state.level if state else "basic", length=length, seen_order=seen_order)
+    prof = adaptive_engine.student_profile(history)
+    t_theta = prof["topic_theta"].get(topic_id, (prof["theta"],))[0]
+    propensity = round(min(1.0, len(result["picks"]) / max(1, len(pool))), 4)
+    picks_with_prop = [{**p, "propensity": propensity} for p in result["picks"]]
+    _log_served_items(db, student_id, "topic", picks_with_prop, fallback_theta=t_theta)
     return _as_question_out(db, result["picks"])
 
 

@@ -183,10 +183,34 @@ export interface RetrainingReadiness {
   ready_for_real_deep_kt_retrain: boolean;
 }
 
+export interface BehavioralPsychometrics {
+  counts: {
+    fluent_mastery: number;
+    slow_mastery: number;
+    conceptual_gap: number;
+    second_guess_trap: number;
+    time_sink_struggle: number;
+    careless_slip_or_rush: number;
+    rapid_guess: number;
+    skipped_struggle: number;
+    skipped_quick: number;
+    not_visited: number;
+  };
+  rapid_guess_adjustment: {
+    rapid_guess_items_excluded: number;
+    raw_theta: number;
+    filtered_theta: number;
+    delta_theta: number;
+  };
+  insights: string[];
+  basis: string;
+}
+
 export interface StudentTelemetry {
   student_id: string;
   paper_number: number | null;
   overall: TelemetryOverall;
+  behavioral_psychometrics?: BehavioralPsychometrics;
   by_question_type: Record<string, QuestionTypeTelemetry>;
   by_subtopic: SubtopicTelemetry[];
   question_log: Record<string, unknown>[];

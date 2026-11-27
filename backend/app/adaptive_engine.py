@@ -127,15 +127,35 @@ def _topic_arrays(pool: list[dict]):
     return arr[:, 0], arr[:, 1], arr[:, 2]
 
 
+def canonical_chapter_name(topic_id: str) -> str:
+    """Strip subject disambiguator like 'Thermodynamics (Physics)' -> 'Thermodynamics'."""
+    for suffix in (" (Physics)", " (Chemistry)", " (Biology)"):
+        if topic_id.endswith(suffix):
+            return topic_id[: -len(suffix)]
+    return topic_id
+
+
 def allocate(length: int, pool_by_topic: dict[str, list[dict]], profile: dict, importance: dict[str, float]) -> dict[str, int]:
+    split_counts: dict[str, int] = defaultdict(int)
+    for topic, pool in pool_by_topic.items():
+        if pool:
+            split_counts[canonical_chapter_name(topic)] += 1
+
     weights = {}
     for topic, pool in pool_by_topic.items():
-        if not pool or topic not in importance:
+        if not pool:
+            continue
+        base_chapter = canonical_chapter_name(topic)
+        if topic in importance:
+            imp = importance[topic]
+        elif base_chapter in importance:
+            imp = importance[base_chapter] / max(1, split_counts[base_chapter])
+        else:
             continue
         theta_t = profile["topic_theta"].get(topic, (profile["theta"],))[0]
         a, b, c = _topic_arrays(pool)
         need = 1.0 - float(np.mean(p_correct(theta_t, a, b, c)))
-        weights[topic] = importance[topic] * (NEED_FLOOR + need)
+        weights[topic] = imp * (NEED_FLOOR + need)
     if not weights:
         return {}
     cap = max(MIN_TOPIC_CAP, int(math.ceil(MAX_SHARE_PER_TOPIC * length)))
@@ -218,7 +238,13 @@ def pick_for_topic(
             break
         i = rng.choice(top)
         used.add(i)
-        chosen.append({**candidates[i], "predicted_p": round(float(p0[i]), 3), "information": round(float(info0[i]), 3), "score": round(float(score[i]), 4)})
+        chosen.append({
+            **candidates[i],
+            "predicted_p": round(float(p0[i]), 3),
+            "information": round(float(info0[i]), 3),
+            "score": round(float(score[i]), 4),
+            "propensity": round(1.0 / len(top), 4),
+        })
     return chosen
 
 

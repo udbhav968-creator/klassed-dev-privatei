@@ -50,6 +50,16 @@ def load(question_bank_path: str, wipe_existing: bool = False):
         db.query(Topic).delete()
         db.commit()
 
+    # Detect chapters shared across multiple subjects (e.g. Thermodynamics in Physics & Chemistry)
+    # so attempts in one subject never corrupt mastery/theta in another subject.
+    chapter_subjects: dict[str, set[str]] = {}
+    for q in questions:
+        ch = q.get("chapter")
+        subj = q.get("subject")
+        if ch and subj and not ch.startswith("General "):
+            chapter_subjects.setdefault(ch, set()).add(subj)
+    multi_subject_chapters = {ch for ch, subjs in chapter_subjects.items() if len(subjs) > 1}
+
     seen_topics = set()
     loaded, skipped = 0, 0
     skip_reasons = {}
@@ -66,10 +76,12 @@ def load(question_bank_path: str, wipe_existing: bool = False):
             skip_reasons[reason] = skip_reasons.get(reason, 0) + 1
             continue
 
-        if chapter not in seen_topics:
-            if not db.query(Topic).filter_by(topic_id=chapter).first():
-                db.add(Topic(topic_id=chapter, subject=subject, name=chapter))
-            seen_topics.add(chapter)
+        topic_id = f"{chapter} ({subject})" if chapter in multi_subject_chapters and subject else chapter
+
+        if topic_id not in seen_topics:
+            if not db.query(Topic).filter_by(topic_id=topic_id).first():
+                db.add(Topic(topic_id=topic_id, subject=subject, name=topic_id))
+            seen_topics.add(topic_id)
 
         if db.query(Question).filter_by(question_id=q["question_id"]).first():
             skipped += 1
@@ -81,7 +93,7 @@ def load(question_bank_path: str, wipe_existing: bool = False):
 
         db.add(Question(
             question_id=q["question_id"],
-            topic_id=chapter,
+            topic_id=topic_id,
             difficulty=difficulty,
             expected_time_seconds=q.get("ideal_time_sec", 90),
             text=q.get("question_text", ""),

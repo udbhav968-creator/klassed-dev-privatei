@@ -161,6 +161,22 @@ def get_student_state(student_id: str, db: Session = Depends(get_db)):
 def next_paper(student_id: str, db: Session = Depends(get_db)):
     subject_by_topic = get_topic_subjects(db)
     paper = generate_paper(db, student_id, subject_by_topic=subject_by_topic)
+    if paper and db.query(Student).filter_by(student_id=student_id).first():
+        from . import adaptive_api, adaptive_engine
+
+        history = adaptive_api.load_history(db, student_id)
+        prof = adaptive_engine.student_profile(history)
+        picks = [
+            {
+                "question_id": q.question_id,
+                "topic_id": q.topic_id,
+                "tier": q.difficulty,
+                "topic_theta": prof["topic_theta"].get(q.topic_id, (prof["theta"],))[0],
+                "propensity": round(min(1.0, 1.0 / max(1, len(paper))), 4),
+            }
+            for q in paper
+        ]
+        adaptive_api._log_served_items(db, student_id, "full_cbt", picks, fallback_theta=prof["theta"])
     return [_paper_question(question, subject_by_topic) for question in paper]
 
 

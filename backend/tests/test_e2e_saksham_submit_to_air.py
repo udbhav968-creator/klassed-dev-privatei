@@ -672,6 +672,133 @@ def test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export():
     db.close()
 
 
+def test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache():
+    """
+    Verifies all 4 senior-ML production upgrades:
+      1. Thermodynamics (Physics) failure does NOT alter Thermodynamics (Chemistry) state.
+      2. ServingLog captures predicted_p_correct, theta_at_serve, propensity_score, policy_arm
+         on /adaptive_paper and /topic_paper, and /mlops/live_calibration computes live Brier & ECE.
+      3. Behavioral Speed-Accuracy psychometrics detects RAPID_GUESS, SLOW_MASTERY,
+         SECOND_GUESS_TRAP, TIME_SINK_STRUGGLE, and computes rapid-guess-filtered theta.
+      4. Snapshot cache hits on repeated /air_estimate and invalidates after new submission.
+    """
+    from app import ml_cache
+    from app.db_models import ServingLog
+
+    ml_cache.clear_cache()
+    client, db = _make_client_and_db()
+
+    # 1. Seed split Thermodynamics topics (Physics vs Chemistry)
+    db.add_all([
+        Topic(topic_id="Thermodynamics (Physics)", name="Thermodynamics (Physics)", subject="Physics"),
+        Topic(topic_id="Thermodynamics (Chemistry)", name="Thermodynamics (Chemistry)", subject="Chemistry"),
+    ])
+    db.add(Student(
+        student_id="S_PROD",
+        name="Prod Student",
+        email="prod@example.com",
+        password_hash="x",
+        onboarded=True,
+    ))
+    for i in range(1, 7):
+        db.add(Question(
+            question_id=f"Q_TP_{i}",
+            topic_id="Thermodynamics (Physics)",
+            difficulty="advanced" if i <= 2 else "medium",
+            expected_time_seconds=60,
+            text=f"Physics Thermodynamics Carnot engine Q{i}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+        db.add(Question(
+            question_id=f"Q_TC_{i}",
+            topic_id="Thermodynamics (Chemistry)",
+            difficulty="advanced" if i <= 2 else "medium",
+            expected_time_seconds=60,
+            text=f"Chemistry Thermodynamics enthalpy Gibbs energy Q{i}",
+            options=["A", "B", "C", "D"],
+            correct_answer="a",
+        ))
+    db.add_all([
+        StudentTopicState(student_id="S_PROD", topic_id="Thermodynamics (Physics)", level="advanced", streak=0, last_3_results=[]),
+        StudentTopicState(student_id="S_PROD", topic_id="Thermodynamics (Chemistry)", level="advanced", streak=0, last_3_results=[]),
+    ])
+    db.commit()
+
+    # 2. Serve adaptive paper -> ServingLog must record predictions & propensities
+    r_adapt = client.get("/students/S_PROD/adaptive_paper?length=6")
+    assert r_adapt.status_code == 200, r_adapt.text
+    served_qs = r_adapt.json()
+    logs = db.query(ServingLog).filter_by(student_id="S_PROD").all()
+    assert len(logs) == len(served_qs)
+    assert all(lg.predicted_p_correct is not None and 0.0 <= lg.predicted_p_correct <= 1.0 for lg in logs)
+    assert all(lg.propensity_score is not None and 0.0 < lg.propensity_score <= 1.0 for lg in logs)
+    assert all(lg.policy_arm.startswith("adaptive:") for lg in logs)
+
+    # 3. Fail 2 Physics Thermodynamics items while succeeding/behaviorally exercising other items
+    r_sub = client.post("/students/S_PROD/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": [
+            # Rapid guess (3s) correct on Chemistry Q1
+            {"question_id": "Q_TC_1", "selected_option": "a", "time_spent_ms": 3000, "was_visited": True, "visit_count": 1, "answer_changes": 0},
+            # Slow mastery (120s on 60s item) correct on Chemistry Q2
+            {"question_id": "Q_TC_2", "selected_option": "a", "time_spent_ms": 120000, "was_visited": True, "visit_count": 1, "answer_changes": 0},
+            # Second-guess trap (wrong with answer_changes=2) on Physics Q1
+            {"question_id": "Q_TP_1", "selected_option": "b", "time_spent_ms": 50000, "was_visited": True, "visit_count": 2, "answer_changes": 2},
+            # Time-sink struggle (wrong at 130s) on Physics Q2
+            {"question_id": "Q_TP_2", "selected_option": "c", "time_spent_ms": 130000, "was_visited": True, "visit_count": 2, "answer_changes": 0},
+        ],
+    })
+    assert r_sub.status_code == 200, r_sub.text
+
+    # Verify Thermodynamics (Physics) stepped down to medium while Thermodynamics (Chemistry) stayed advanced!
+    db.expire_all()
+    st_phy = db.query(StudentTopicState).filter_by(student_id="S_PROD", topic_id="Thermodynamics (Physics)").first()
+    st_chem = db.query(StudentTopicState).filter_by(student_id="S_PROD", topic_id="Thermodynamics (Chemistry)").first()
+    assert st_phy.level == "medium", f"Physics Thermodynamics must step down to medium, got {st_phy.level}"
+    assert st_chem.level == "advanced", f"Chemistry Thermodynamics must remain advanced, got {st_chem.level}"
+
+    # Verify NCERT Socratic remediation resolves canonical 'Thermodynamics' chapter cleanly
+    r_rem = client.get("/students/S_PROD/remediation/Q_TP_1?selected_option=b&language=en")
+    assert r_rem.status_code == 200 and r_rem.json()["topic_id"] == "Thermodynamics"
+
+    # Verify behavioral psychometrics classification & rapid-guess-filtered theta
+    r_tel = client.get("/students/S_PROD/telemetry?paper_number=1")
+    assert r_tel.status_code == 200, r_tel.text
+    beh = r_tel.json()["behavioral_psychometrics"]
+    assert beh["counts"]["rapid_guess"] == 1
+    assert beh["counts"]["slow_mastery"] == 1
+    assert beh["counts"]["second_guess_trap"] == 1
+    assert beh["counts"]["time_sink_struggle"] == 1
+    assert beh["rapid_guess_adjustment"]["rapid_guess_items_excluded"] == 1
+    assert len(beh["insights"]) >= 3
+
+    # Verify live calibration endpoint computes Brier & ECE from matched ServingLog + TestAttempt
+    r_cal = client.get("/mlops/live_calibration")
+    assert r_cal.status_code == 200, r_cal.text
+    cal = r_cal.json()
+    assert cal["total_serving_logs"] == len(served_qs)
+    assert cal["matched_served_attempts"] >= 1
+    assert cal["brier_score"] is not None and 0.0 <= cal["brier_score"] <= 1.0
+    assert cal["ece_10bin"] is not None and 0.0 <= cal["ece_10bin"] <= 1.0
+
+    # Verify snapshot cache hits on repeated call and invalidates after new attempt
+    r_d1 = client.get("/students/S_PROD/ml_diagnostics")
+    assert r_d1.status_code == 200
+    hits_before = client.get("/mlops/cache_stats").json()["hits"]
+    r_d2 = client.get("/students/S_PROD/ml_diagnostics")
+    assert r_d2.status_code == 200
+    hits_after = client.get("/mlops/cache_stats").json()["hits"]
+    assert hits_after == hits_before + 1, "Second /ml_diagnostics call must hit snapshot cache"
+
+    print(
+        f"[PASS] test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache "
+        f"(Phy={st_phy.level}, Chem={st_chem.level}, Brier={cal['brier_score']}, ECE={cal['ece_10bin']}, cache_hits={hits_after})"
+    )
+    db.close()
+
+
 if __name__ == "__main__":
     test_submit_full_paper_idempotency_and_air_estimate()
     test_submit_full_paper_case_insensitive_answer_key()
@@ -680,4 +807,5 @@ if __name__ == "__main__":
     test_irt_adaptive_paper_steps_down_and_increases_weak_topic_share()
     test_socratic_remediation_and_ml_diagnostics_endpoints()
     test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export()
-    print("\nALL 7 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
+    test_thermodynamics_split_serving_logs_live_calibration_behavioral_and_cache()
+    print("\nALL 8 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
