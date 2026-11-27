@@ -31,21 +31,23 @@ DIFFICULTY_ORDER = {
 }
 
 
-def allocate_questions(total_length: int) -> dict:
+def allocate_questions(total_length: int, topic_weights: dict | None = None) -> dict:
     """
     Largest Remainder Method:
     Distributes exactly total_length questions proportionally
     according to topic importance.
     """
 
-    total_weight = sum(_TOPIC_IMPORTANCE.values())
+    if topic_weights is None:
+        topic_weights = _TOPIC_IMPORTANCE
+    total_weight = sum(topic_weights.values())
 
     if total_weight <= 0:
         raise ValueError("Topic importance weights must be positive.")
 
     exact_allocations = {
         topic: (weight / total_weight) * total_length
-        for topic, weight in _TOPIC_IMPORTANCE.items()
+        for topic, weight in topic_weights.items()
     }
 
     allocations = {
@@ -67,51 +69,75 @@ def allocate_questions(total_length: int) -> dict:
     return allocations
 
 
-INITIAL_ASSESSMENT_LENGTHS = {
+NEET_SECTION_LENGTHS = {
     "Physics": 45,
     "Chemistry": 45,
     "Biology": 90,
 }
 
 
-def generate_initial_assessment(db: Session) -> list[Question]:
-    questions = db.query(Question).all()
-    topics = db.query(Topic).all()
-    subject_by_topic = {
+def get_topic_subjects(db: Session) -> dict[str, str]:
+    return {
         topic.topic_id: topic.subject.strip().title()
-        for topic in topics
+        for topic in db.query(Topic).all()
     }
 
-    questions_by_subject = {subject: [] for subject in INITIAL_ASSESSMENT_LENGTHS}
-    for question in questions:
+
+def _section_question_pools(db: Session, subject_by_topic: dict[str, str]) -> dict[str, list[Question]]:
+    questions_by_subject = {subject: [] for subject in NEET_SECTION_LENGTHS}
+    for question in db.query(Question).all():
         subject = subject_by_topic.get(question.topic_id)
         if subject in questions_by_subject:
             questions_by_subject[subject].append(question)
 
-    paper = []
-    for subject, required in INITIAL_ASSESSMENT_LENGTHS.items():
-        available = questions_by_subject[subject]
-        if len(available) < required:
+    for subject, required in NEET_SECTION_LENGTHS.items():
+        available = len(questions_by_subject[subject])
+        if available < required:
             raise HTTPException(
                 status_code=409,
                 detail=(
                     f"Insufficient {subject} question bank. "
-                    f"Required: {required}, Available: {len(available)}."
+                    f"Required: {required}, Available: {available}."
                 ),
             )
-        section = random.sample(available, required)
-        paper.extend(section)
+    return questions_by_subject
 
+
+def generate_initial_assessment(db: Session) -> list[Question]:
+    pools = _section_question_pools(db, get_topic_subjects(db))
+    paper = []
+    for subject, required in NEET_SECTION_LENGTHS.items():
+        paper.extend(random.sample(pools[subject], required))
+    return paper
+
+
+def _generate_full_cbt(db: Session, student_id: str, subject_by_topic: dict[str, str]) -> list[Question]:
+    pools = _section_question_pools(db, subject_by_topic)
+    state_map = _get_student_topic_states(db, student_id)
+    paper = []
+    for subject, required in NEET_SECTION_LENGTHS.items():
+        weights = {
+            topic: weight
+            for topic, weight in _TOPIC_IMPORTANCE.items()
+            if subject_by_topic.get(topic) == subject
+        }
+        allocations = allocate_questions(required, weights) if weights else {}
+        paper.extend(_select_questions(pools[subject], state_map, allocations, required))
     return paper
 
 
 def generate_paper(
     db: Session,
     student_id: str,
-    total_length: int = 180
+    total_length: int = 180,
+    *,
+    subject_by_topic: dict[str, str] | None = None,
 ) -> list[Question]:
+    if total_length == sum(NEET_SECTION_LENGTHS.values()):
+        if subject_by_topic is None:
+            subject_by_topic = get_topic_subjects(db)
+        return _generate_full_cbt(db, student_id, subject_by_topic)
 
-    # 1. Fetch all questions once.
     all_questions = db.query(Question).all()
 
     if len(all_questions) < total_length:
@@ -124,19 +150,28 @@ def generate_paper(
             ),
         )
 
-    # 2. Fetch the student's topic states.
-    states = (
-        db.query(StudentTopicState)
-        .filter_by(student_id=student_id)
-        .all()
+    return _select_questions(
+        all_questions,
+        _get_student_topic_states(db, student_id),
+        allocate_questions(total_length),
+        total_length,
     )
 
-    state_map = {
+
+def _get_student_topic_states(db: Session, student_id: str) -> dict[str, StudentTopicState]:
+    states = db.query(StudentTopicState).filter_by(student_id=student_id).all()
+    return {
         state.topic_id: state
         for state in states
     }
 
-    # 3. Group questions by topic.
+
+def _select_questions(
+    all_questions: list[Question],
+    state_map: dict[str, StudentTopicState],
+    allocations: dict,
+    total_length: int,
+) -> list[Question]:
     topic_pools = {}
 
     for question in all_questions:
@@ -144,13 +179,10 @@ def generate_paper(
             question.topic_id, []
         ).append(question)
 
-    # 4. Calculate exact topic allocations.
-    allocations = allocate_questions(total_length)
-
     paper = []
     selected_ids = set()
 
-    # 5. Select questions topic by topic.
+    # Select questions topic by topic.
     for topic_id, required in allocations.items():
 
         if required == 0:
@@ -194,10 +226,7 @@ def generate_paper(
 
         paper.extend(selected_for_topic)
 
-    # 6. Redistribute any remaining slots globally.
-    # This handles topics that don't have enough questions
-    # even after trying all three difficulty levels.
-
+    # Fill any remaining slots from the same question pool.
     shortage = total_length - len(paper)
 
     if shortage > 0:
@@ -244,7 +273,6 @@ def generate_paper(
         for question in selected_extra:
             selected_ids.add(question.question_id)
 
-    # 7. Final validation.
     if len(paper) != total_length:
         raise HTTPException(
             status_code=409,

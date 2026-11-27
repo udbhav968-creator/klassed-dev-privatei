@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { AppShell } from "./components/layout/AppShell";
 import { Dashboard } from "./features/dashboard/Dashboard";
 import { ExamScreen } from "./features/adaptive-paper/ExamScreen";
+import { readExamDraft } from "./features/adaptive-paper/examSession";
 import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/InitialAssessmentInstructionsPage";
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
@@ -32,6 +33,12 @@ export default function App() {
   useEffect(() => {
     const savedStudent = loadSession();
     setStudent(savedStudent);
+    const savedPaper = savedStudent && readExamDraft(savedStudent.student_id, false);
+    if (savedPaper) {
+      setPaperRunId(savedPaper.paperNumber - 1);
+      setPaperSource(savedPaper.source ?? { kind: "full" });
+      setView("exam");
+    }
     setInstructionsStudentId(sessionStorage.getItem(ASSESSMENT_INSTRUCTIONS_KEY));
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
@@ -42,6 +49,12 @@ export default function App() {
     if (!student?.onboarded || showAssessmentInstructions) {
       setAssessmentCheckComplete(false);
       setAssessmentRequired(false);
+      return;
+    }
+
+    if (readExamDraft(student.student_id, true)) {
+      setAssessmentRequired(true);
+      setAssessmentCheckComplete(true);
       return;
     }
 
@@ -240,7 +253,7 @@ export default function App() {
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Start practice" onAction={handleStartAdaptive} />
             <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Choose a topic" onAction={() => setTopicPickerOpen(true)} />
-            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Start full test" onAction={handleStartPaper} />
+            <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Start full CBT" onAction={handleStartPaper} />
           </div>
           {topicPickerOpen && (
             <TopicPicker onPick={handleStartTopic} onClose={() => setTopicPickerOpen(false)} />

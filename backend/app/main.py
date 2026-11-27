@@ -28,22 +28,24 @@ import datetime
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import schemas, auth
 from .analytics import build_analytics
 from .database import get_db, init_db
 from .db_models import (
+    ExamSubmission,
     InitialAssessment,
     Question,
     Student,
     StudentTopicState,
     TestAttempt,
-    Topic,
 )
 from .state_machine import process_answer
 from .time_tracking import update_pace
-from .paper_generator import generate_initial_assessment, generate_paper
+from .paper_generator import generate_initial_assessment, generate_paper, get_topic_subjects
 from .adaptive_api import router as adaptive_router
 
 app = FastAPI(title="Klassed NEET Adaptive Engine")
@@ -102,8 +104,20 @@ def submit_attempt(attempt: schemas.AttemptIn, db: Session = Depends(get_db)):
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
 
-    is_correct = attempt.selected_option == question.correct_answer
+    result = _record_attempt(attempt, question, db)
+    db.commit()
+    return result
 
+
+def _record_attempt(
+    attempt: schemas.AttemptIn,
+    question: Question,
+    db: Session,
+    *,
+    ignore_answer_case: bool = False,
+) -> dict:
+    correct_option = question.correct_answer.lower() if ignore_answer_case else question.correct_answer
+    is_correct = attempt.selected_option == correct_option
     # log the raw attempt
     db.add(TestAttempt(
         student_id=attempt.student_id,
@@ -129,12 +143,12 @@ def submit_attempt(attempt: schemas.AttemptIn, db: Session = Depends(get_db)):
             last_3_results=[],
         )
         db.add(state)
+        db.flush([state])
 
     # two independent updates — accuracy drives level, time drives pace
     process_answer(state, is_correct)
     update_pace(state, is_correct, attempt.time_taken_seconds, question.difficulty)
 
-    db.commit()
     return {"is_correct": is_correct, "new_level": state.level, "pace_flag": state.pace_flag}
 
 
@@ -145,7 +159,93 @@ def get_student_state(student_id: str, db: Session = Depends(get_db)):
 
 @app.get("/students/{student_id}/next_paper", response_model=list[schemas.QuestionOut])
 def next_paper(student_id: str, db: Session = Depends(get_db)):
-    return generate_paper(db, student_id)
+    subject_by_topic = get_topic_subjects(db)
+    paper = generate_paper(db, student_id, subject_by_topic=subject_by_topic)
+    return [_paper_question(question, subject_by_topic) for question in paper]
+
+
+def _paper_question(question: Question, subject_by_topic: dict[str, str]) -> schemas.QuestionOut:
+    return schemas.QuestionOut(
+        question_id=question.question_id,
+        topic_id=question.topic_id,
+        difficulty=question.difficulty,
+        text=question.text,
+        options=question.options,
+        subject=subject_by_topic.get(question.topic_id),
+    )
+
+
+def _exam_response(question_id: str, answer: schemas.InitialAssessmentAnswerIn | None) -> dict:
+    milliseconds = answer.time_spent_ms if answer else None
+    if milliseconds is None:
+        milliseconds = max(0, answer.time_taken_seconds) * 1000 if answer else 0
+    return {
+        "question_id": question_id,
+        "selected_option": answer.selected_option.lower() if answer and answer.selected_option else None,
+        "time_spent_ms": milliseconds,
+    }
+
+
+def _reserve_exam_submission(db: Session, submission: ExamSubmission) -> tuple[ExamSubmission, bool]:
+    existing = db.get(ExamSubmission, submission.submission_id)
+    if existing is None:
+        db.add(submission)
+        try:
+            db.flush([submission])
+            return submission, True
+        except IntegrityError:
+            db.rollback()
+            existing = db.get(ExamSubmission, submission.submission_id)
+            if existing is None:
+                raise
+    if existing.student_id != submission.student_id:
+        raise HTTPException(status_code=409, detail="Submission ID is already in use")
+    return existing, False
+
+
+@app.post("/students/{student_id}/papers/submit", response_model=schemas.PaperReviewOut)
+def submit_full_paper(student_id: str, payload: schemas.FullPaperSubmitIn, db: Session = Depends(get_db)):
+    submission, created = _reserve_exam_submission(db, ExamSubmission(
+        submission_id=str(payload.submission_id),
+        student_id=student_id,
+        paper_number=payload.paper_number,
+        responses=[_exam_response(answer.question_id, answer) for answer in payload.answers],
+    ))
+    if not created:
+        return paper_review(student_id, submission.paper_number, db)
+
+    question_ids = [response["question_id"] for response in submission.responses]
+    if len(set(question_ids)) != len(question_ids):
+        raise HTTPException(status_code=422, detail="A question appears more than once in the paper")
+    questions = {
+        question.question_id: question
+        for question in db.query(Question).filter(Question.question_id.in_(question_ids))
+    }
+    if len(questions) != len(question_ids):
+        raise HTTPException(status_code=422, detail="The paper contains an unknown question")
+
+    last_attempt = db.query(func.max(TestAttempt.paper_number)).filter_by(student_id=student_id).scalar() or 0
+    last_submission = db.query(func.max(ExamSubmission.paper_number)).filter(
+        ExamSubmission.student_id == student_id,
+        ExamSubmission.submission_id != submission.submission_id,
+    ).scalar() or 0
+    submission.paper_number = max(payload.paper_number, last_attempt + 1, last_submission + 1)
+    for response in submission.responses:
+        option = response["selected_option"]
+        if option is None:
+            continue
+        if option not in {"a", "b", "c", "d"}:
+            raise HTTPException(status_code=422, detail="Invalid answer option")
+        _record_attempt(schemas.AttemptIn(
+            student_id=student_id,
+            question_id=response["question_id"],
+            paper_number=submission.paper_number,
+            selected_option=option,
+            time_taken_seconds=max(1, (response["time_spent_ms"] + 500) // 1000),
+        ), questions[response["question_id"]], db, ignore_answer_case=True)
+
+    db.commit()
+    return paper_review(student_id, submission.paper_number, db)
 
 
 def _initial_assessment_response(
@@ -159,21 +259,10 @@ def _initial_assessment_response(
             .filter(Question.question_id.in_(assessment.question_ids))
             .all()
         )
-        topics = db.query(Topic).all()
-        subject_by_topic = {
-            topic.topic_id: topic.subject
-            for topic in topics
-        }
+        subject_by_topic = get_topic_subjects(db)
         by_id = {question.question_id: question for question in rows}
         questions = [
-            {
-                "question_id": question.question_id,
-                "topic_id": question.topic_id,
-                "difficulty": question.difficulty,
-                "text": question.text,
-                "options": question.options,
-                "subject": subject_by_topic.get(question.topic_id),
-            }
+            _paper_question(question, subject_by_topic)
             for question_id in assessment.question_ids
             if (question := by_id.get(question_id)) is not None
         ]
@@ -240,58 +329,45 @@ def submit_initial_assessment(
     answers_by_id = {
         answer.question_id: answer
         for answer in payload.answers
-        if answer.question_id in question_ids and answer.selected_option
+        if answer.question_id in question_ids
     }
+    responses = {
+        question_id: _exam_response(question_id, answers_by_id.get(question_id))
+        for question_id in assessment.question_ids or []
+    }
+    _, created = _reserve_exam_submission(db, ExamSubmission(
+        submission_id=f"initial:{assessment.assessment_id}",
+        student_id=student_id,
+        paper_number=assessment.assessment_id,
+        initial_assessment_id=assessment.assessment_id,
+        responses=list(responses.values()),
+    ))
+    if not created:
+        return _initial_assessment_response(assessment, db)
     questions = (
         db.query(Question)
         .filter(Question.question_id.in_(question_ids))
         .all()
     )
-    correct_count = 0
+    correct_count = answered_count = 0
 
     for question in questions:
-        answer = answers_by_id.get(question.question_id)
-        if not answer or not answer.selected_option:
+        response = responses[question.question_id]
+        option = response["selected_option"]
+        if option is None:
             continue
 
-        is_correct = answer.selected_option.lower() == question.correct_answer.lower()
-        if is_correct:
-            correct_count += 1
-        db.add(TestAttempt(
+        result = _record_attempt(schemas.AttemptIn(
             student_id=student_id,
             question_id=question.question_id,
             paper_number=assessment.assessment_id,
-            is_correct=is_correct,
-            time_taken_seconds=max(0, answer.time_taken_seconds),
-            selected_option=answer.selected_option.lower(),
-        ))
+            time_taken_seconds=(response["time_spent_ms"] + 500) // 1000,
+            selected_option=option,
+        ), question, db, ignore_answer_case=True)
+        answered_count += 1
+        correct_count += int(result["is_correct"])
 
-        state = (
-            db.query(StudentTopicState)
-            .filter_by(student_id=student_id, topic_id=question.topic_id)
-            .first()
-        )
-        if not state:
-            state = StudentTopicState(
-                student_id=student_id,
-                topic_id=question.topic_id,
-                level="basic",
-                streak=0,
-                last_3_results=[],
-            )
-            db.add(state)
-            # Autoflush is disabled. Make this row visible to subsequent
-            # questions on the same topic within this submission.
-            db.flush([state])
-        process_answer(state, is_correct)
-        update_pace(
-            state,
-            is_correct,
-            max(0, answer.time_taken_seconds),
-            question.difficulty,
-        )
-
-    assessment.answered_count = len(answers_by_id)
+    assessment.answered_count = answered_count
     assessment.correct_count = correct_count
     assessment.score_percent = round(correct_count / len(question_ids) * 100, 1)
     assessment.status = "completed"
@@ -316,7 +392,7 @@ def paper_review(student_id: str, paper_number: int, db: Session = Depends(get_d
         .filter(TestAttempt.student_id == student_id, TestAttempt.paper_number == paper_number)
         .all()
     )
-    if not rows:
+    if not rows and not db.query(ExamSubmission).filter_by(student_id=student_id, paper_number=paper_number).first():
         raise HTTPException(status_code=404, detail="No attempts found for this paper")
 
     questions = []

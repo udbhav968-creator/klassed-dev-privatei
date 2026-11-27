@@ -69,6 +69,12 @@ export const api = {
       }
     ),
 
+  submitFullPaper: (studentId: string, paperNumber: number, submissionId: string, answers: InitialAssessmentAnswer[]) =>
+    request<PaperReviewOut>(`/students/${encodeURIComponent(studentId)}/papers/submit`, {
+      method: "POST",
+      body: JSON.stringify({ paper_number: paperNumber, submission_id: submissionId, answers }),
+    }),
+
   submitAttempt: (payload: AttemptPayload) =>
     request<AttemptResult>("/submit_attempt", {
       method: "POST",

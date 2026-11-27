@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import klassedLogo from "../../../klassed-logo.png";
 import { api, ApiError } from "../../lib/api";
 import {
   OPTION_LETTERS,
   type InitialAssessment,
-  type OptionLetter,
   type PaperReviewOut,
   type QuestionOut,
 } from "../../types";
@@ -11,6 +11,7 @@ import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { loadPaper } from "../../lib/mlApi";
 import type { PaperSource } from "../../types/ml";
+import { EXAM_DURATION_MS, EXAM_DURATION_SECONDS, readExamDraft, saveExamDraft } from "./examSession";
 
 interface ExamScreenProps {
   studentId: string;
@@ -23,6 +24,36 @@ interface ExamScreenProps {
 
 type LoadState = "loading" | "ready" | "error" | "empty" | "submitting" | "submit-error" | "results";
 type QuestionStatus = "not-visited" | "not-answered" | "answered" | "marked" | "answered-marked";
+type SectionReport = { subject: string; total: number; counts: Record<QuestionStatus, number> };
+
+const NEET_SUBJECTS = ["Physics", "Chemistry", "Biology"];
+const QUESTION_STATUSES = {
+  answered: { label: "Answered", shape: "bg-[#337548] text-white [clip-path:polygon(25%_0,75%_0,100%_34%,100%_100%,0_100%,0_34%)]" },
+  "not-answered": { label: "Not answered", shape: "bg-[#ad3e2b] text-white [clip-path:polygon(0_0,100%_0,100%_66%,75%_100%,25%_100%,0_66%)]" },
+  "not-visited": { label: "Not visited", shape: "rounded-md border border-slate-300 bg-slate-100 text-slate-700" },
+  marked: { label: "Marked for review", shape: "rounded-full bg-[#7044a0] text-white" },
+  "answered-marked": { label: "Answered and marked for review", shape: "rounded-full bg-[#7044a0] text-white" },
+} satisfies Record<QuestionStatus, { label: string; shape: string }>;
+
+const LEGEND_STATUSES = Object.keys(QUESTION_STATUSES) as QuestionStatus[];
+const subjectChipClass = "rounded-md border px-2.5 py-1.5 text-xs font-bold capitalize text-brand-navy";
+const activeSubjectChipClass = "border-[#b9d7e8] bg-[#e8f3fa]";
+
+function StatusTile({ status, value, compact = false }: { status: QuestionStatus; value: number; compact?: boolean }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`relative grid shrink-0 place-items-center font-semibold tabular-nums ${compact ? "h-7 w-7 text-xs" : "h-10 w-full max-w-10 text-sm"} ${QUESTION_STATUSES[status].shape}`}
+    >
+      {value}
+      {status === "answered-marked" && (
+        <span className="absolute -bottom-0.5 -right-0.5 grid h-3.5 w-3.5 place-items-center rounded-full border border-white bg-[#337548] text-[9px] leading-none text-white">
+          ✓
+        </span>
+      )}
+    </span>
+  );
+}
 
 const formatTime = (seconds: number) => {
   const safe = Math.max(0, seconds);
@@ -31,6 +62,15 @@ const formatTime = (seconds: number) => {
   const secs = (safe % 60).toString().padStart(2, "0");
   return `${hours}:${minutes}:${secs}`;
 };
+
+function createSubmissionId() {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
 
 export function ExamScreen({
   studentId,
@@ -43,21 +83,45 @@ export function ExamScreen({
   const [questions, setQuestions] = useState<QuestionOut[]>([]);
   const [loadState, setLoadState] = useState<LoadState>("loading");
   const [errorMessage, setErrorMessage] = useState("");
-  const [index, setIndex] = useState(0);
+  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
-  const [visited, setVisited] = useState<Set<number>>(() => new Set([0]));
+  const [visited, setVisited] = useState<Set<number>>(() => new Set());
   const [marked, setMarked] = useState<Set<number>>(() => new Set());
   const [review, setReview] = useState<PaperReviewOut | null>(null);
   const [initialResult, setInitialResult] = useState<InitialAssessment | null>(null);
   const [confirmingSubmit, setConfirmingSubmit] = useState(false);
-  const [elapsedSeconds, setElapsedSeconds] = useState(0);
+  const [remainingSeconds, setRemainingSeconds] = useState(EXAM_DURATION_SECONDS);
   const [isFullscreen, setIsFullscreen] = useState(Boolean(document.fullscreenElement));
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const firstVisitedAt = useRef<Record<number, number>>({});
-  const examStartedAt = useRef<number>(Date.now());
   const sourceKey = source ? (source.kind === "topic" ? `topic:${source.topicId}` : source.kind) : "full";
+  const deadlineAt = useRef(0);
+  const submissionId = useRef("");
+  const submissionRequested = useRef(false);
+  const requestInFlight = useRef(false);
+  const submissionComplete = useRef(false);
+  const timeByQuestion = useRef<Record<number, number>>({});
+  const activeVisit = useRef<{ index: number; startedAt: number } | null>(null);
 
   useEffect(() => {
+    const draft = readExamDraft(studentId, initialAssessment);
+    const draftKey = draft?.source
+      ? (draft.source.kind === "topic" ? `topic:${draft.source.topicId}` : draft.source.kind)
+      : "full";
+    if (draft?.questions.length && (initialAssessment || draftKey === sourceKey)) {
+      submissionId.current = draft.submissionId;
+      deadlineAt.current = draft.deadlineAt;
+      submissionRequested.current = draft.submissionRequested;
+      timeByQuestion.current = draft.timeByQuestion;
+      setRemainingSeconds(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000)));
+      setQuestions(draft.questions);
+      setSelectedIndex(draft.selectedIndex);
+      setAnswers(draft.answers);
+      setVisited(new Set(draft.visited));
+      setMarked(new Set(draft.marked));
+      setLoadState("ready");
+      return;
+    }
+
     let cancelled = false;
     (initialAssessment ? api.getInitialAssessment(studentId) : loadPaper(studentId, source))
       .then((data) => {
@@ -71,9 +135,10 @@ export function ExamScreen({
           onExit();
           return;
         }
+        submissionId.current = initialAssessment ? "" : createSubmissionId();
+        deadlineAt.current = Date.now() + EXAM_DURATION_MS;
         setQuestions(nextQuestions);
         setLoadState(nextQuestions.length === 0 ? "empty" : "ready");
-        examStartedAt.current = Date.now();
       })
       .catch((err) => {
         if (cancelled) return;
@@ -84,64 +149,136 @@ export function ExamScreen({
   }, [initialAssessment, studentId, sourceKey]);
 
   useEffect(() => {
-    if (loadState !== "ready" && loadState !== "submit-error") return;
-    const timer = window.setInterval(() => {
-      setElapsedSeconds(Math.floor((Date.now() - examStartedAt.current) / 1000));
-    }, 1000);
-    return () => window.clearInterval(timer);
-  }, [loadState]);
-
-  useEffect(() => {
     const syncFullscreen = () => setIsFullscreen(Boolean(document.fullscreenElement));
     document.addEventListener("fullscreenchange", syncFullscreen);
     return () => document.removeEventListener("fullscreenchange", syncFullscreen);
   }, []);
 
-  useEffect(() => {
-    if (loadState !== "ready" || !questions[index]) return;
-    if (!(index in firstVisitedAt.current)) firstVisitedAt.current[index] = Date.now();
-    setVisited((prev) => new Set(prev).add(index));
-  }, [index, loadState, questions]);
-
-  const current = questions[index];
-  const answeredCount = Object.keys(answers).length;
-  const unansweredCount = Math.max(0, questions.length - answeredCount);
-  const markedCount = marked.size;
-  const notVisitedCount = Math.max(0, questions.length - visited.size);
-  const progressPercent = questions.length ? Math.round((answeredCount / questions.length) * 100) : 0;
   const sections = useMemo(() => {
-    const starts = new Map<string, number>();
+    const bySubject = new Map<string, number[]>([...NEET_SUBJECTS, "Other"].map((subject) => [subject, []]));
     questions.forEach((question, questionIndex) => {
-      if (question.subject && !starts.has(question.subject)) starts.set(question.subject, questionIndex);
+      const name = question.subject?.trim().toLowerCase();
+      const subject = NEET_SUBJECTS.find((item) => item.toLowerCase() === name) ?? "Other";
+      bySubject.get(subject)?.push(questionIndex);
     });
-    return [...starts.entries()];
+    return [...bySubject]
+      .filter(([, questionIndexes]) => questionIndexes.length > 0)
+      .map(([subject, questionIndexes]) => ({
+        subject: subject === "Other" && questionIndexes.length === questions.length
+          ? "All questions"
+          : subject,
+        questionIndexes,
+      }));
   }, [questions]);
 
-  const statusCounts = useMemo(() => {
-    const counts = { answered: 0, marked: 0, unanswered: 0, notVisited: 0 };
-    questions.forEach((_, questionIndex) => {
-      const hasAnswer = questionIndex in answers;
-      const isMarked = marked.has(questionIndex);
-      if (hasAnswer && isMarked) counts.marked += 1;
-      else if (hasAnswer) counts.answered += 1;
-      else if (isMarked) counts.marked += 1;
-      else if (visited.has(questionIndex)) counts.unanswered += 1;
-      else counts.notVisited += 1;
-    });
-    return counts;
-  }, [answers, marked, questions, visited]);
+  const index = selectedIndex ?? sections[0]?.questionIndexes[0] ?? 0;
+  const current = questions[index];
+  const activeSection = sections.find(({ questionIndexes }) => questionIndexes.includes(index)) ?? sections[0];
+  const sectionIndexes = activeSection?.questionIndexes ?? [];
+  const sectionPosition = sectionIndexes.indexOf(index);
+  const previousIndex = sectionIndexes[sectionPosition - 1];
+  const nextIndex = sectionIndexes[sectionPosition + 1];
 
-  function goTo(nextIndex: number) {
-    if (nextIndex < 0 || nextIndex >= questions.length) return;
-    setIndex(nextIndex);
+  const finishVisit = useCallback(() => {
+    const visit = activeVisit.current;
+    if (!visit) return;
+    const elapsed = Math.max(0, Math.min(Date.now(), deadlineAt.current) - visit.startedAt);
+    timeByQuestion.current[visit.index] = (timeByQuestion.current[visit.index] ?? 0) + elapsed;
+    activeVisit.current = null;
+  }, []);
+
+  const persistDraft = useCallback(() => {
+    if (submissionComplete.current) return;
+    saveExamDraft(studentId, initialAssessment, {
+      submissionId: submissionId.current,
+      paperNumber,
+      source,
+      deadlineAt: deadlineAt.current,
+      questions,
+      selectedIndex,
+      answers,
+      visited: [...visited],
+      marked: [...marked],
+      timeByQuestion: timeByQuestion.current,
+      submissionRequested: submissionRequested.current,
+    });
+  }, [studentId, initialAssessment, paperNumber, source, questions, selectedIndex, answers, visited, marked]);
+
+  useEffect(() => {
+    if (loadState !== "ready" && loadState !== "submitting" && loadState !== "submit-error") return;
+    persistDraft();
+    function checkpoint() {
+      finishVisit();
+      persistDraft();
+    }
+    function checkpointWhenHidden() {
+      if (document.hidden) checkpoint();
+    }
+    window.addEventListener("pagehide", checkpoint);
+    document.addEventListener("visibilitychange", checkpointWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", checkpoint);
+      document.removeEventListener("visibilitychange", checkpointWhenHidden);
+    };
+  }, [loadState, finishVisit, persistDraft]);
+
+  useEffect(() => {
+    if (loadState !== "ready" || !questions[index] || confirmingSubmit || submissionRequested.current) return;
+    setVisited((prev) => prev.has(index) ? prev : new Set(prev).add(index));
+
+    function trackVisibleQuestion() {
+      const now = Date.now();
+      if (document.hidden) finishVisit();
+      else if (!activeVisit.current && now < deadlineAt.current && !submissionRequested.current) {
+        activeVisit.current = { index, startedAt: now };
+      }
+    }
+
+    trackVisibleQuestion();
+    document.addEventListener("visibilitychange", trackVisibleQuestion);
+    window.addEventListener("pageshow", trackVisibleQuestion);
+    return () => {
+      finishVisit();
+      document.removeEventListener("visibilitychange", trackVisibleQuestion);
+      window.removeEventListener("pageshow", trackVisibleQuestion);
+    };
+  }, [index, loadState, questions, confirmingSubmit, finishVisit]);
+
+  const questionStatuses = useMemo(
+    () => questions.map((_, questionIndex): QuestionStatus => {
+      const hasAnswer = questionIndex in answers;
+      if (marked.has(questionIndex)) return hasAnswer ? "answered-marked" : "marked";
+      if (hasAnswer) return "answered";
+      return visited.has(questionIndex) ? "not-answered" : "not-visited";
+    }),
+    [answers, marked, questions, visited],
+  );
+
+  const sectionReports = useMemo(() => sections.map(({ subject, questionIndexes }): SectionReport => {
+    const counts = { answered: 0, "not-answered": 0, "not-visited": 0, marked: 0, "answered-marked": 0 };
+    questionIndexes.forEach((questionIndex) => { counts[questionStatuses[questionIndex]] += 1; });
+    return { subject, total: questionIndexes.length, counts };
+  }), [questionStatuses, sections]);
+  const activeReport = sectionReports.find(({ subject }) => subject === activeSection?.subject);
+
+  function canEdit() {
+    return !submissionRequested.current && Date.now() < deadlineAt.current;
+  }
+
+  function goTo(questionIndex: number | undefined) {
+    if (!canEdit() || questionIndex === undefined || !questions[questionIndex]) return;
+    if (questionIndex !== index) finishVisit();
+    setSelectedIndex(questionIndex);
     setPaletteOpen(false);
   }
 
   function selectOption(optionIndex: number) {
+    if (!canEdit()) return;
     setAnswers((prev) => ({ ...prev, [index]: optionIndex }));
   }
 
   function clearResponse() {
+    if (!canEdit()) return;
     setAnswers((prev) => {
       const next = { ...prev };
       delete next[index];
@@ -150,13 +287,14 @@ export function ExamScreen({
   }
 
   function toggleMarkForReview() {
+    if (!canEdit()) return;
     setMarked((prev) => {
       const next = new Set(prev);
       if (next.has(index)) next.delete(index);
       else next.add(index);
       return next;
     });
-    if (index < questions.length - 1) goTo(index + 1);
+    goTo(nextIndex);
   }
 
   async function toggleFullscreen() {
@@ -168,53 +306,74 @@ export function ExamScreen({
     }
   }
 
-  async function handleSubmitPaper() {
+  const handleSubmitPaper = useCallback(async () => {
+    if (requestInFlight.current || submissionComplete.current) return;
+    requestInFlight.current = true;
+    submissionRequested.current = true;
+    finishVisit();
+    persistDraft();
     setConfirmingSubmit(false);
     setLoadState("submitting");
     setErrorMessage("");
     try {
+      const responses = questions.map((question, questionIndex) => {
+        const optionIndex = answers[questionIndex];
+        const milliseconds = Math.min(EXAM_DURATION_MS, timeByQuestion.current[questionIndex] ?? 0);
+        return {
+          question_id: question.question_id,
+          selected_option: optionIndex === undefined ? null : OPTION_LETTERS[optionIndex],
+          time_taken_seconds: Math.round(milliseconds / 1000),
+          time_spent_ms: milliseconds,
+        };
+      });
       if (initialAssessment) {
-        const initialAnswers = questions.map((question, questionIndex) => {
-          const optionIndex = answers[questionIndex];
-          const visitedAt = firstVisitedAt.current[questionIndex] ?? Date.now();
-          return {
-            question_id: question.question_id,
-            selected_option: optionIndex === undefined ? null : OPTION_LETTERS[optionIndex],
-            time_taken_seconds: Math.max(0, Math.round((Date.now() - visitedAt) / 1000)),
-          };
-        });
-        const result = await api.submitInitialAssessment(studentId, initialAnswers);
+        const result = await api.submitInitialAssessment(studentId, responses);
+        submissionComplete.current = true;
         setInitialResult(result);
+        saveExamDraft(studentId, initialAssessment, null);
         if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
         onExit();
         return;
       }
 
-      // Keep submissions sequential: each attempt can update the topic state machine.
-      for (const [qIndexStr, optionIndex] of Object.entries(answers)) {
-        const qIndex = Number(qIndexStr);
-        const question = questions[qIndex];
-        if (!question) continue;
-        const visitedAt = firstVisitedAt.current[qIndex] ?? Date.now();
-        const timeTaken = Math.max(1, Math.round((Date.now() - visitedAt) / 1000));
-        const letter: OptionLetter = OPTION_LETTERS[optionIndex];
-        await api.submitAttempt({
-          student_id: studentId,
-          question_id: question.question_id,
-          paper_number: paperNumber,
-          selected_option: letter,
-          time_taken_seconds: timeTaken,
-        });
-      }
-      const reviewData = await api.getPaperReview(studentId, paperNumber);
+      const reviewData = await api.submitFullPaper(studentId, paperNumber, submissionId.current, responses);
+      submissionComplete.current = true;
+      saveExamDraft(studentId, initialAssessment, null);
       setReview(reviewData);
       setLoadState("results");
       if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
     } catch (err) {
       setErrorMessage(err instanceof ApiError ? err.message : "Couldn't submit your paper. Please try again.");
       setLoadState("submit-error");
+    } finally {
+      requestInFlight.current = false;
     }
-  }
+  }, [answers, finishVisit, initialAssessment, onExit, paperNumber, persistDraft, questions, studentId]);
+
+  useEffect(() => {
+    if (loadState !== "ready") return;
+    function updateCountdown() {
+      const seconds = Math.max(0, Math.ceil((deadlineAt.current - Date.now()) / 1000));
+      setRemainingSeconds(seconds);
+      if (seconds === 0 || submissionRequested.current) void handleSubmitPaper();
+    }
+    updateCountdown();
+    const timer = window.setInterval(updateCountdown, 250);
+    document.addEventListener("visibilitychange", updateCountdown);
+    window.addEventListener("pageshow", updateCountdown);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", updateCountdown);
+      window.removeEventListener("pageshow", updateCountdown);
+    };
+  }, [loadState, handleSubmitPaper]);
+
+  useEffect(() => {
+    if (loadState !== "submit-error") return;
+    const retryWhenOnline = () => { void handleSubmitPaper(); };
+    window.addEventListener("online", retryWhenOnline);
+    return () => window.removeEventListener("online", retryWhenOnline);
+  }, [loadState, handleSubmitPaper]);
 
   if (loadState === "loading") {
     return <div className="fixed inset-0 z-[100] grid place-items-center bg-[#f4f6f8] p-5"><Card className="w-full max-w-lg p-10 text-center"><div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border-4 border-[#dce5eb] border-t-[#1472a5]"/><h2 className="text-lg font-semibold text-[#102f46]">Preparing your practice paper</h2><p className="mt-2 text-sm text-slate-500">Please wait while we load your questions.</p></Card></div>;
@@ -236,9 +395,6 @@ export function ExamScreen({
             {errorMessage || "Please try again. Your answers are still on this screen."}
           </p>
           <div className="mt-6 flex justify-center gap-3">
-            <Button variant="secondary" onClick={() => setLoadState("ready")}>
-              Return to test
-            </Button>
             <Button onClick={handleSubmitPaper}>Try submission again</Button>
           </div>
         </Card>
@@ -258,105 +414,258 @@ export function ExamScreen({
     return <div className="fixed inset-0 z-[100] overflow-y-auto bg-[#f4f6f8] p-4 sm:p-8"><ResultsView review={review} totalInPaper={questions.length} onExit={onExit} onStartNext={onStartNext}/></div>;
   }
 
-  const currentStatus: QuestionStatus = marked.has(index)
-    ? (index in answers ? "answered-marked" : "marked")
-    : index in answers ? "answered" : visited.has(index) ? "not-answered" : "not-visited";
-
-  const statusStyle: Record<QuestionStatus, string> = {
-    "not-visited": "border-slate-300 bg-white text-slate-700",
-    "not-answered": "border-rose-600 bg-rose-600 text-white",
-    answered: "border-emerald-600 bg-emerald-600 text-white",
-    marked: "border-violet-600 bg-violet-600 text-white",
-    "answered-marked": "border-violet-600 bg-violet-600 text-white ring-2 ring-emerald-400 ring-offset-1",
-  };
+  const currentStatus = questionStatuses[index] ?? "not-visited";
+  const questionNumber = sectionPosition + 1;
+  const canGoNext = nextIndex !== undefined;
+  const submitting = loadState === "submitting";
+  const actionClass = "!min-h-10 !rounded-md !px-3 !py-2 !text-xs sm:!px-4";
+  const primaryActionClass = `${actionClass} !bg-brand-blue hover:!bg-brand-blue-dark`;
 
   return (
-    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-[#f3f5f7] text-[#1f2937]">
-      {/* Exam identity and utility bar */}
-      <header className="z-20 flex min-h-[66px] shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 shadow-sm sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <img src="/klassed-logo.png" alt="Klassed" className="hidden h-8 max-w-[130px] object-contain sm:block"/>
-          <div className="hidden h-8 w-px bg-slate-200 sm:block"/>
-          <div className="min-w-0"><p className="truncate text-sm font-bold text-[#102f46] sm:text-base">{initialAssessment ? "Initial NEET Assessment" : "NEET Adaptive Practice Test"}</p><p className="text-[11px] text-slate-500">{initialAssessment ? "Baseline assessment · 180 questions" : `Paper ${paperNumber} · Computer Based Test`}</p></div>
+    <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-white text-slate-800">
+      <header className="flex shrink-0 items-center justify-between gap-2.5 border-b-2 border-brand-blue bg-brand-navy px-3 py-2.5 text-white sm:gap-4 sm:px-5">
+        <div className="flex min-w-0 items-center gap-2.5 sm:gap-4">
+          <div className="flex h-8 shrink-0 items-center rounded-md bg-white px-2 sm:h-9 sm:px-3">
+            <img src={klassedLogo} alt="Klassed" className="h-auto w-[68px] sm:w-[104px]" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-sm font-bold sm:text-base">
+              {initialAssessment
+                ? "Initial NEET Assessment"
+                : source?.kind === "adaptive"
+                  ? "Adaptive Practice Test"
+                  : source?.kind === "topic"
+                    ? `Topic Test · ${source.topicId}`
+                    : "NEET Full CBT Test"}
+            </h1>
+            <p className="text-xs text-slate-300">
+              {initialAssessment ? `Baseline assessment · ${questions.length} questions` : `Paper ${paperNumber} · ${questions.length} questions`}
+            </p>
+          </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2 sm:gap-4">
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5"><p className="text-[9px] font-bold uppercase tracking-wider text-slate-500">Time elapsed</p><p className="font-mono text-base font-bold tabular-nums text-[#102f46]">{formatTime(elapsedSeconds)}</p></div>
-          <button type="button" onClick={toggleFullscreen} className="rounded-lg border border-slate-200 px-2 py-2 text-[10px] font-semibold text-slate-700 hover:bg-slate-50 sm:px-3 sm:text-xs">{isFullscreen ? "Exit full screen" : "Full screen"}</button>
-          <button type="button" onClick={() => setConfirmingSubmit(true)} disabled={loadState === "submitting"} className="rounded-lg bg-[#1472a5] px-3 py-2 text-xs font-bold text-white hover:bg-[#0f5d89] disabled:opacity-60 sm:px-4 sm:text-sm">Submit test</button>
-        </div>
+        <button
+          type="button"
+          onClick={toggleFullscreen}
+          className="shrink-0 rounded-md border border-white/40 px-3 py-1.5 text-xs font-semibold hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2"
+        >
+          {isFullscreen ? "Exit full screen" : "Full screen"}
+        </button>
       </header>
 
-      {/* Status strip */}
-      <div className="flex shrink-0 items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2"><span className="h-2 w-2 rounded-full bg-emerald-500"/><span className="truncate text-xs font-semibold text-slate-700">{initialAssessment ? "Mandatory baseline assessment" : "Adaptive mock test"}</span><span className="hidden text-xs text-slate-400 sm:inline">·</span><span className="hidden text-xs text-slate-500 sm:inline">All questions</span></div>
-        <div className="flex items-center gap-3 text-[11px] text-slate-500"><span><strong className="text-slate-800">{answeredCount}</strong> answered</span><span className="hidden sm:inline">{unansweredCount} remaining</span><button type="button" onClick={() => setPaletteOpen((v) => !v)} className="rounded-md border border-slate-200 px-2.5 py-1.5 font-semibold text-[#1472a5] lg:hidden">{paletteOpen ? "Hide palette" : "Question palette"}</button></div>
-      </div>
-
-      {initialAssessment && sections.length > 0 && (
-        <div className="flex shrink-0 gap-2 overflow-x-auto border-b border-slate-200 bg-white px-4 py-2 sm:px-6">
-          {sections.map(([subject, startIndex]) => (
-            <button
-              key={subject}
-              type="button"
-              onClick={() => goTo(startIndex)}
-              className={`shrink-0 rounded-md px-3 py-1.5 text-xs font-semibold ${
-                current?.subject === subject
-                  ? "bg-[#1472a5] text-white"
-                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {subject}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="relative flex min-h-0 flex-1">
-        {/* Question workspace */}
-        <main className="flex min-w-0 flex-1 flex-col overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-[1180px] flex-1 flex-col px-4 py-4 sm:px-7 sm:py-6">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Question {index + 1} <span className="font-normal">of {questions.length}</span></p><div className="mt-2 h-1.5 w-48 overflow-hidden rounded-full bg-slate-200"><div className="h-full rounded-full bg-[#1472a5] transition-all" style={{ width: `${progressPercent}%` }}/></div></div><div className="flex items-center gap-2"><span className="rounded-md bg-slate-200 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700">Single correct answer</span><span className={`rounded-md px-2.5 py-1.5 text-[11px] font-semibold ${currentStatus === "answered" || currentStatus === "answered-marked" ? "bg-emerald-50 text-emerald-700" : currentStatus === "marked" ? "bg-violet-50 text-violet-700" : "bg-rose-50 text-rose-700"}`}>{currentStatus === "answered" ? "Answered" : currentStatus === "answered-marked" ? "Answered · Marked" : currentStatus === "marked" ? "Marked for review" : "Not answered"}</span></div></div>
-
-            <section className="flex-1 rounded-xl border border-slate-200 bg-white shadow-sm">
-              <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3 sm:px-7"><div><p className="text-sm font-bold text-[#102f46]">Question {index + 1}</p><p className="mt-0.5 text-[11px] text-slate-500">Topic: {current?.topic_id ?? "—"}</p></div><span className="text-[11px] font-medium text-slate-400">Question ID: {current?.question_id}</span></div>
-              <div className="px-5 py-6 sm:px-8 sm:py-8"><p className="whitespace-pre-wrap text-[15px] leading-8 text-slate-800 sm:text-base">{current?.text}</p>
-                <div className="mt-7 grid gap-3">
-                  {current?.options.map((optionText, optionIndex) => {
-                    const selected = answers[index] === optionIndex;
-                    return <button key={optionIndex} type="button" aria-pressed={selected} onClick={() => selectOption(optionIndex)} className={`group flex w-full items-start gap-3 rounded-lg border px-4 py-3.5 text-left transition-colors sm:px-5 ${selected ? "border-[#1472a5] bg-[#eaf4fa]" : "border-slate-200 bg-white hover:border-slate-400 hover:bg-slate-50"}`}><span className={`mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-full border text-xs font-bold ${selected ? "border-[#1472a5] bg-[#1472a5] text-white" : "border-slate-300 bg-white text-slate-600 group-hover:border-slate-500"}`}>{OPTION_LETTERS[optionIndex].toUpperCase()}</span><span className={`pt-0.5 text-sm leading-6 sm:text-[15px] ${selected ? "font-semibold text-[#102f46]" : "text-slate-700"}`}>{optionText}</span></button>;
-                  })}
-                </div>
+      <div className="relative grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_22rem]">
+        <main className="flex min-h-0 min-w-0 flex-col">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-slate-300 bg-slate-100 px-3 py-2 sm:px-5">
+            <nav aria-label="Exam subjects" className="flex flex-wrap gap-1.5">
+              {sections.map((section) => {
+                const isActive = section === activeSection;
+                return (
+                  <button
+                    key={section.subject}
+                    type="button"
+                    onClick={() => {
+                      if (!isActive) goTo(section.questionIndexes[0]);
+                    }}
+                    aria-current={isActive ? "true" : undefined}
+                    className={`${subjectChipClass} focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue ${isActive ? activeSubjectChipClass : "border-slate-300 bg-white hover:bg-slate-50"}`}
+                  >
+                    {section.subject} <span className="ml-1 font-medium text-slate-600">{section.questionIndexes.length}</span>
+                  </button>
+                );
+              })}
+            </nav>
+            <div className="ml-auto flex items-center gap-2.5">
+              <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-slate-600">
+                Time remaining
+                <span role="timer" className={`font-mono text-sm font-bold tabular-nums ${remainingSeconds <= 300 ? "text-red-700" : "text-brand-navy"}`}>{formatTime(remainingSeconds)}</span>
               </div>
-            </section>
-
-            <div className="mt-4 flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:px-4">
-              <div className="flex flex-wrap gap-2"><Button variant="secondary" onClick={clearResponse} disabled={!(index in answers)} className="!px-3 !py-2 !text-xs">Clear response</Button><Button variant="secondary" onClick={toggleMarkForReview} className="!border-violet-200 !px-3 !py-2 !text-xs !text-violet-700 hover:!bg-violet-50">{marked.has(index) ? "Unmark review" : "Mark for review"}</Button></div>
-              <div className="flex items-center justify-between gap-2 sm:justify-end"><Button variant="secondary" onClick={() => goTo(index - 1)} disabled={index === 0} className="!px-4 !py-2 !text-xs">Previous</Button><Button onClick={() => goTo(index + 1)} disabled={index === questions.length - 1 || loadState === "submitting"} className="!px-5 !py-2 !text-xs">Save &amp; Next <span aria-hidden="true">→</span></Button></div>
+              <button
+                type="button"
+                aria-controls="exam-question-palette"
+                aria-expanded={paletteOpen}
+                onClick={() => setPaletteOpen((open) => !open)}
+                className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-semibold text-brand-blue hover:bg-slate-50 lg:hidden"
+              >
+                Question palette
+              </button>
             </div>
-            {loadState === "submitting" && <p className="mt-3 text-center text-sm font-medium text-[#1472a5]">Submitting your responses. Please do not close this window…</p>}
           </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-1.5 border-b border-slate-200 px-3 py-2.5 text-xs sm:px-5">
+            <h2 className="font-bold text-brand-navy">Question {questionNumber} <span className="font-normal text-slate-500">of {sectionIndexes.length}</span></h2>
+            <span className="border-l border-slate-200 pl-4 text-slate-600">Single correct answer</span>
+            <span className="font-semibold text-slate-600 sm:ml-auto">{QUESTION_STATUSES[currentStatus].label}</span>
+          </div>
+
+          <section key={index} aria-label={`Question ${questionNumber} content`} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-500">
+              <span>Topic {current?.topic_id ?? "—"}</span>
+              <span>Question ID {current?.question_id}</span>
+            </p>
+            <p className="mt-4 max-w-4xl whitespace-pre-wrap text-sm leading-7 text-slate-900 sm:text-base">{current?.text}</p>
+            <div className="mt-5 grid max-w-4xl gap-1.5" role="group" aria-label="Answer choices">
+              {current?.options.map((optionText, optionIndex) => {
+                const selected = answers[index] === optionIndex;
+                return (
+                  <button
+                    key={optionIndex}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => selectOption(optionIndex)}
+                    className={`flex min-h-11 w-full items-start gap-3 rounded-md border px-3 py-2.5 text-left text-sm leading-6 focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue ${selected ? "border-[#b9d7e8] bg-[#edf6fb] text-brand-navy" : "border-transparent hover:bg-slate-50"}`}
+                  >
+                    <span aria-hidden="true" className={`mt-1 grid h-4 w-4 shrink-0 place-items-center rounded-full border ${selected ? "border-brand-blue" : "border-slate-400"}`}>
+                      {selected && <span className="h-2 w-2 rounded-full bg-brand-blue" />}
+                    </span>
+                    <span className="shrink-0 font-semibold">{OPTION_LETTERS[optionIndex].toUpperCase()}.</span>
+                    <span className="min-w-0 whitespace-pre-wrap break-words">{optionText}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {submitting && <p role="status" className="shrink-0 border-t border-slate-200 px-4 py-2 text-xs font-semibold text-brand-blue">Submitting your responses…</p>}
+          <footer className="flex min-h-16 shrink-0 flex-wrap items-center justify-between gap-2 border-t border-slate-300 bg-slate-50 px-3 py-2 sm:px-5" aria-label="Question actions">
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={toggleMarkForReview} className={actionClass}>
+                {marked.has(index)
+                  ? canGoNext ? "Unmark & Next" : "Unmark review"
+                  : canGoNext ? "Mark for Review & Next" : "Mark for Review"}
+              </Button>
+              <Button type="button" variant="secondary" onClick={clearResponse} disabled={!(index in answers)} className={actionClass}>
+                Clear Response
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="secondary" onClick={() => goTo(previousIndex)} disabled={previousIndex === undefined} className={actionClass}>
+                Previous
+              </Button>
+              <Button type="button" onClick={() => goTo(nextIndex)} disabled={!canGoNext || submitting} className={primaryActionClass}>
+                Save &amp; Next
+              </Button>
+              <Button type="button" onClick={() => setConfirmingSubmit(true)} disabled={submitting} className={`${actionClass} lg:hidden`}>
+                Submit Test
+              </Button>
+            </div>
+          </footer>
         </main>
 
-        {/* Right question palette */}
-        <aside className={`${paletteOpen ? "flex" : "hidden"} absolute inset-y-0 right-0 z-10 w-[min(88vw,340px)] flex-col border-l border-slate-200 bg-white shadow-xl lg:static lg:flex lg:w-[310px] lg:shrink-0 lg:shadow-none`}>
-          <div className="border-b border-slate-200 px-5 py-4"><div className="flex items-center justify-between"><h2 className="text-sm font-bold text-[#102f46]">Question palette</h2><button type="button" onClick={() => setPaletteOpen(false)} className="text-xs font-semibold text-slate-500 lg:hidden">Close</button></div><p className="mt-1 text-xs text-slate-500">Select a question to navigate</p></div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-2 border-b border-slate-100 px-4 py-4 text-[10px] text-slate-600"><Legend color="bg-emerald-600" label="Answered"/><Legend color="bg-rose-600" label="Not answered"/><Legend color="bg-violet-600" label="Marked for review"/><Legend color="bg-white border border-slate-300" label="Not visited"/><Legend color="bg-violet-600 ring-2 ring-emerald-400 ring-offset-1" label="Answered & marked"/></div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4"><div className="grid grid-cols-5 gap-2">{questions.map((_, questionIndex) => { const hasAnswer = questionIndex in answers; const isMarked = marked.has(questionIndex); const status: QuestionStatus = isMarked ? (hasAnswer ? "answered-marked" : "marked") : hasAnswer ? "answered" : visited.has(questionIndex) ? "not-answered" : "not-visited"; return <button key={questionIndex} type="button" aria-label={`Go to question ${questionIndex + 1}, ${status.replace(/-/g, " ")}`} aria-current={questionIndex === index ? "step" : undefined} onClick={() => goTo(questionIndex)} className={`relative grid aspect-square place-items-center rounded-md border text-xs font-bold transition hover:brightness-95 ${statusStyle[status]} ${questionIndex === index ? "outline outline-2 outline-[#1472a5] outline-offset-2" : ""}`}>{questionIndex + 1}</button>; })}</div></div>
-          <div className="border-t border-slate-200 bg-slate-50 p-4"><div className="mb-3 grid grid-cols-2 gap-2 text-center"><div className="rounded-lg bg-white p-2"><p className="text-lg font-bold text-emerald-700">{statusCounts.answered}</p><p className="text-[10px] text-slate-500">Answered</p></div><div className="rounded-lg bg-white p-2"><p className="text-lg font-bold text-rose-600">{statusCounts.unanswered + statusCounts.notVisited}</p><p className="text-[10px] text-slate-500">Unanswered</p></div><div className="rounded-lg bg-white p-2"><p className="text-lg font-bold text-violet-700">{markedCount}</p><p className="text-[10px] text-slate-500">Marked</p></div><div className="rounded-lg bg-white p-2"><p className="text-lg font-bold text-slate-700">{notVisitedCount}</p><p className="text-[10px] text-slate-500">Not visited</p></div></div><Button onClick={() => setConfirmingSubmit(true)} disabled={loadState === "submitting"} className="w-full !py-3">{loadState === "submitting" ? "Submitting…" : "Submit test"}</Button><p className="mt-2 text-center text-[10px] text-slate-400">Review your responses before submitting</p></div>
+        <aside
+          id="exam-question-palette"
+          aria-labelledby="exam-palette-title"
+          className={`${paletteOpen ? "flex" : "hidden"} absolute inset-y-0 right-0 z-10 w-[min(100%,22rem)] min-h-0 flex-col border-l border-slate-300 bg-[#f1f6fa] shadow-xl lg:static lg:flex lg:w-auto lg:shadow-none`}
+        >
+          <div className="flex shrink-0 items-center justify-between gap-3 border-b border-[#d4e0e9] bg-[#e5eff6] px-4 py-2.5">
+            <h2 id="exam-palette-title" className="text-sm font-bold text-brand-navy">Question Palette</h2>
+            <button type="button" onClick={() => setPaletteOpen(false)} className="rounded-md border border-slate-300 bg-white px-2 py-1 text-xs font-semibold text-brand-blue lg:hidden">
+              Close
+            </button>
+          </div>
+
+          <ul aria-label="Question statuses" className="grid shrink-0 grid-cols-2 gap-x-2 gap-y-2.5 bg-white px-4 py-3 text-xs leading-4 text-slate-700">
+            {LEGEND_STATUSES.map((status) => (
+              <li key={status} className={`flex items-center gap-2 ${status === "answered-marked" ? "col-span-2" : ""}`}>
+                <StatusTile status={status} value={activeReport?.counts[status] ?? 0} compact />
+                <span className="sr-only">{activeReport?.counts[status] ?? 0} </span>
+                <span>{QUESTION_STATUSES[status].label}</span>
+              </li>
+            ))}
+          </ul>
+          <div className="shrink-0 border-y border-[#d4e0e9] bg-[#e5eff6] px-4 py-2 text-xs font-semibold text-brand-navy">
+            {activeSection?.subject === "All questions" ? "Choose a question" : `${activeSection?.subject} questions`}
+          </div>
+          <div key={activeSection?.subject} role="group" aria-label="Question numbers" className="min-h-0 flex-1 overflow-y-auto">
+            <div className="grid grid-cols-5 gap-x-2.5 gap-y-2 px-4 py-3">
+              {sectionIndexes.map((questionIndex, position) => {
+                const status = questionStatuses[questionIndex];
+                return (
+                  <button
+                    key={questionIndex}
+                    type="button"
+                    aria-label={`Question ${position + 1}, ${QUESTION_STATUSES[status].label}`}
+                    aria-current={questionIndex === index ? "step" : undefined}
+                    onClick={() => goTo(questionIndex)}
+                    className={`grid min-w-0 place-items-center rounded-md p-0.5 transition-colors hover:bg-[#dce9f2] focus-visible:outline focus-visible:outline-2 focus-visible:outline-brand-blue ${questionIndex === index ? "outline outline-2 outline-brand-blue" : ""}`}
+                  >
+                    <StatusTile status={status} value={position + 1} />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <footer className="flex min-h-16 shrink-0 items-center border-t border-slate-300 bg-[#e5eff6] px-4 py-2">
+            <Button type="button" onClick={() => setConfirmingSubmit(true)} disabled={submitting} className={`${primaryActionClass} w-full`}>
+              {submitting ? "Submitting…" : "Submit Test"}
+            </Button>
+          </footer>
         </aside>
       </div>
 
-      {confirmingSubmit && <ConfirmSubmitDialog total={questions.length} answeredCount={answeredCount} unansweredCount={unansweredCount} markedCount={markedCount} onCancel={() => setConfirmingSubmit(false)} onConfirm={handleSubmitPaper}/>}
+      {confirmingSubmit && <ConfirmSubmitDialog sections={sectionReports} onCancel={() => setConfirmingSubmit(false)} onConfirm={handleSubmitPaper} />}
     </div>
   );
 }
 
-function Legend({ color, label }: { color: string; label: string }) {
-  return <div className="flex items-center gap-2"><span className={`h-3 w-3 shrink-0 rounded-sm ${color}`}/><span>{label}</span></div>;
-}
+function ConfirmSubmitDialog({ sections, onCancel, onConfirm }: {
+  sections: SectionReport[];
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (dialog && !dialog.open) {
+      dialog.showModal();
+      dialog.querySelector("h2")?.focus({ preventScroll: true });
+      dialog.scrollTop = 0;
+    }
+  }, []);
 
-function ConfirmSubmitDialog({ total, answeredCount, unansweredCount, markedCount, onCancel, onConfirm }: { total: number; answeredCount: number; unansweredCount: number; markedCount: number; onCancel: () => void; onConfirm: () => void }) {
-  return <div className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/55 p-4" role="presentation"><div role="dialog" aria-modal="true" aria-labelledby="submit-title" className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"><div className="mb-4 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 text-xl text-amber-600">?</div><h2 id="submit-title" className="text-lg font-bold text-[#102f46]">Submit your test?</h2><p className="mt-2 text-sm leading-6 text-slate-500">Please review your response summary. Once submitted, you cannot change your answers.</p><div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">{[[answeredCount, "Answered"], [unansweredCount, "Unanswered"], [markedCount, "Marked"], [total, "Total"]].map(([value, label]) => <div key={label} className="rounded-lg bg-slate-50 p-3 text-center"><p className="text-xl font-bold text-[#102f46]">{value}</p><p className="mt-1 text-[10px] text-slate-500">{label}</p></div>)}</div><div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end"><Button variant="secondary" onClick={onCancel}>Continue test</Button><Button onClick={onConfirm}>Yes, submit test</Button></div></div></div>;
+  return (
+    <dialog
+      ref={dialogRef}
+      aria-labelledby="submit-title"
+      aria-describedby="submit-description"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-4xl overflow-y-auto rounded-xl border border-slate-200 bg-white p-4 shadow-xl backdrop:bg-slate-950/55 sm:p-6"
+    >
+      <h2 id="submit-title" tabIndex={-1} className="text-xl font-bold text-brand-navy">Submit your test?</h2>
+      <p id="submit-description" className="mt-1 text-sm text-slate-600">
+        Review your answers by subject before submitting. You can return to the test to make changes.
+      </p>
+      <div className="mt-5 grid gap-3 md:grid-cols-3">
+        {sections.map(({ subject, total, counts }) => {
+          const answered = counts.answered + counts["answered-marked"];
+          return (
+            <section key={subject} aria-label={`${subject} summary`} className="overflow-hidden rounded-lg border border-slate-200">
+              <div className="bg-[#e5eff6] px-3 py-2.5">
+                <h3 className="font-bold text-brand-navy">{subject}</h3>
+                <p className="mt-0.5 text-xs text-slate-700">{answered} of {total} answered · {total - answered} left unanswered</p>
+              </div>
+              <dl className="space-y-2 px-3 py-3 text-xs text-slate-700">
+                {LEGEND_STATUSES.map((status) => (
+                  <div key={status} className="flex items-center justify-between gap-2">
+                    <dt>{status === "answered" ? "Answered only" : QUESTION_STATUSES[status].label}</dt>
+                    <dd>
+                      <StatusTile status={status} value={counts[status]} compact />
+                      <span className="sr-only">{counts[status]}</span>
+                    </dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          );
+        })}
+      </div>
+      <div className="mt-5 flex flex-wrap justify-end gap-2">
+        <Button type="button" variant="secondary" onClick={onCancel}>Continue test</Button>
+        <Button type="button" onClick={onConfirm}>Yes, submit test</Button>
+      </div>
+    </dialog>
+  );
 }
 
 function ResultsView({ review, totalInPaper, onExit, onStartNext }: { review: PaperReviewOut; totalInPaper: number; onExit: () => void; onStartNext: () => void }) {

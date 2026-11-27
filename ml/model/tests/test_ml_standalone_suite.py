@@ -1182,8 +1182,8 @@ def ml_suite_38_train_serve_parity_deterministic_artifacts_and_honest_ui_claims(
         target = Path(tmp) / "a.npz"
         assert save_npz_deterministic(target, **arrays) is True
         assert save_npz_deterministic(target, **arrays) is False
-        loaded = np.load(target)
-        assert all(np.array_equal(loaded[k], v) and loaded[k].dtype == v.dtype for k, v in arrays.items())
+        with np.load(target) as loaded:
+            assert all(np.array_equal(loaded[k], v) and loaded[k].dtype == v.dtype for k, v in arrays.items())
     for name in ("irt_cold_start_ridge.npz", "rf_difficulty_forest.npz", "ncert_rag_svd_index.npz"):
         data = np.load(MODEL_DIR / name)
         assert npz_bytes({k: data[k] for k in data.files}) == (MODEL_DIR / name).read_bytes(), name
