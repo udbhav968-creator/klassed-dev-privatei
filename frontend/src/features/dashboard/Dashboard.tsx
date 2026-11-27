@@ -4,10 +4,11 @@ import type { Analytics, InitialAssessment, RecentAttempt, TopicState } from "..
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 import { AirEstimatePanel } from "../ml/AirEstimatePanel";
+import { StudyPlanPanel } from "../ml/StudyPlanPanel";
 import { DifficultyBadge, PaceBadge } from "../../components/ui/Badge";
 
 type LoadState = "loading" | "ready" | "error";
-type DashboardTab = "overview" | "subjects" | "topics" | "activity";
+type DashboardTab = "overview" | "study-plan" | "subjects" | "topics" | "activity";
 const subjectOrder = ["Physics", "Chemistry", "Biology"];
 
 export function Dashboard({
@@ -86,6 +87,7 @@ export function Dashboard({
   const hasAttempts = analytics.total_attempts > 0;
   const tabs: { id: DashboardTab; label: string }[] = [
     { id: "overview", label: "Overview" },
+    { id: "study-plan", label: "AI Study Plan" },
     { id: "subjects", label: "Subjects" },
     { id: "topics", label: "Topic mastery" },
     { id: "activity", label: "Activity" },
@@ -130,6 +132,14 @@ export function Dashboard({
 
       {activeTab === "overview" && (
         <AirEstimatePanel
+          studentId={studentId}
+          refreshKey={refreshKey}
+          onPracticeTopic={onPracticeTopic}
+        />
+      )}
+
+      {activeTab === "study-plan" && (
+        <StudyPlanPanel
           studentId={studentId}
           refreshKey={refreshKey}
           onPracticeTopic={onPracticeTopic}

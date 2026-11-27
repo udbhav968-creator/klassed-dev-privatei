@@ -105,8 +105,35 @@ export interface SocraticRemediation {
   } | null;
 }
 
+export interface DinaSkill {
+  skill_id: string;
+  name: string;
+  description: string;
+  mastery_probability: number;
+  posterior_sd: number;
+  attempts_count: number;
+  correct_count: number;
+  status: string;
+}
+
+export interface StudyPlanAction {
+  rank: number;
+  topic_id: string;
+  subject: string;
+  lesson_status: string;
+  diagnostic_category: string;
+  current_mastery_percent: number;
+  decayed_mastery_percent: number;
+  expected_marks_gain_720: number;
+  blocking_prerequisites: string[];
+  recommended_start_tier: string;
+  recommended_drill_questions: number;
+  what_to_improve: string;
+}
+
 export interface MlDiagnostics {
   student_id: string;
+  experiment_arm?: string;
   irt_profile: {
     theta: number;
     theta_sem: number;
@@ -120,12 +147,34 @@ export interface MlDiagnostics {
     topic_theta: number;
     topic_theta_sem: number;
     mastery_estimate: number;
+    elapsed_hours_since_last_attempt?: number;
     last_3_results: boolean[];
   }[];
-  dina_cognitive_profile: Record<string, unknown>;
-  study_plan: Record<string, unknown>;
+  dina_cognitive_profile: {
+    skills?: DinaSkill[];
+    primary_cognitive_bottleneck?: { name?: string; mastery_probability?: number };
+    cognitive_profile_certainty_percent?: number;
+  };
+  study_plan: {
+    syllabus_coverage?: {
+      total_chapters: number;
+      practiced_chapters: number;
+      untouched_chapters: number;
+      coverage_percent: number;
+      mastered_chapters: number;
+      less_learned_chapters: number;
+      retention_decay_alerts: number;
+    };
+    optimal_skip_policy?: {
+      recommended_attempt_questions_per_180: number;
+      recommended_skip_questions_per_180: number;
+      expected_marks_gained_by_skipping: number;
+    };
+    improvement_action_table?: StudyPlanAction[];
+  };
   attempt_telemetry?: {
     overall: TelemetryOverall;
+    behavioral_psychometrics?: BehavioralPsychometrics;
     by_question_type: Record<string, QuestionTypeTelemetry>;
     weakest_subtopics: SubtopicTelemetry[];
     retraining_readiness: RetrainingReadiness;
