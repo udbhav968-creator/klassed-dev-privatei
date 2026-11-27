@@ -56,6 +56,10 @@ class InitialAssessmentAnswerIn(BaseModel):
     selected_option: Optional[str] = None
     time_taken_seconds: int = 0
     time_spent_ms: int | None = Field(default=None, ge=0, le=10_800_000)
+    was_visited: Optional[bool] = None
+    visit_count: Optional[int] = Field(default=None, ge=0, le=500)
+    answer_changes: Optional[int] = Field(default=None, ge=0, le=500)
+    marked_for_review: Optional[bool] = None
 
 
 class InitialAssessmentSubmitIn(BaseModel):

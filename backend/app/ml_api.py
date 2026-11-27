@@ -8,14 +8,19 @@ Included through adaptive_api.router, so main.py needs no extra line.
 """
 from __future__ import annotations
 
+import json
+import re
 import sys
+from collections import defaultdict
+from functools import lru_cache
 
 from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy import distinct, func
 from sqlalchemy.orm import Session
 
 from . import adaptive_engine
 from .database import get_db
-from .db_models import Question, Student, StudentTopicState, TestAttempt
+from .db_models import ExamSubmission, Question, Student, StudentTopicState, TestAttempt, Topic
 from .paths import PROJECT_ROOT
 
 ML_ROOT = PROJECT_ROOT / "ml"
@@ -50,6 +55,250 @@ def _ml_diagnostics_modules():
 
 def _as_response(attempt: TestAttempt) -> dict:
     return {"question_id": attempt.question_id, "is_correct": attempt.is_correct, "time_taken_seconds": attempt.time_taken_seconds}
+
+
+@lru_cache(maxsize=1)
+def _question_metadata_by_id() -> dict[str, dict]:
+    bank_path = ML_ROOT / "data" / "tagged_questions" / "neet_questions_clean.json"
+    if not bank_path.exists():
+        return {}
+    try:
+        rows = json.loads(bank_path.read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+    return {
+        str(q["question_id"]): {
+            "chapter": q.get("chapter"),
+            "subject": q.get("subject"),
+            "subtopic_tag": q.get("topic_tag") or q.get("chapter"),
+            "question_type": q.get("question_type") or "Conceptual",
+            "skill": q.get("skill") or "",
+            "has_diagram": bool(q.get("has_diagram", False)),
+            "ideal_time_sec": int(q.get("ideal_time_sec") or 60),
+        }
+        for q in rows
+        if q.get("question_id")
+    }
+
+
+def _infer_question_type(text: str) -> str:
+    low = (text or "").lower()
+    if "assertion" in low and "reason" in low:
+        return "Assertion-Reason"
+    if "match list" in low or "column i" in low:
+        return "Match-the-Column"
+    if "statement i" in low and "statement ii" in low:
+        return "Statement-Based"
+    if re.search(r"\d+(?:\.\d+)?\s*(?:m/s|kg|mol|cm|mm|nm|ev|v|a|hz|k|j|n|pa|ohm|ω|%|\^|×|x\s*10)", low):
+        return "Numerical"
+    return "Conceptual"
+
+
+def _build_student_telemetry(db: Session, student_id: str, paper_number: int | None = None) -> dict:
+    meta_by_id = _question_metadata_by_id()
+    topic_subjects = {t.topic_id: t.subject for t in db.query(Topic).all()}
+
+    sub_q = db.query(ExamSubmission).filter_by(student_id=student_id)
+    att_q = db.query(TestAttempt).filter_by(student_id=student_id)
+    if paper_number is not None:
+        sub_q = sub_q.filter_by(paper_number=paper_number)
+        att_q = att_q.filter_by(paper_number=paper_number)
+
+    submissions = sub_q.order_by(ExamSubmission.paper_number, ExamSubmission.submitted_at).all()
+    attempts = att_q.order_by(TestAttempt.paper_number, TestAttempt.timestamp, TestAttempt.attempt_id).all()
+
+    attempt_map: dict[tuple[int, str], TestAttempt] = {}
+    qids: set[str] = set()
+    for att in attempts:
+        attempt_map[(att.paper_number, att.question_id)] = att
+        qids.add(att.question_id)
+    for sub in submissions:
+        for resp in (sub.responses or []):
+            if isinstance(resp, dict) and resp.get("question_id"):
+                qids.add(resp["question_id"])
+
+    questions_by_id = (
+        {q.question_id: q for q in db.query(Question).filter(Question.question_id.in_(qids)).all()}
+        if qids
+        else {}
+    )
+
+    events: list[dict] = []
+    covered_keys: set[tuple[int, str]] = set()
+
+    for sub in submissions:
+        for resp in (sub.responses or []):
+            if not isinstance(resp, dict) or not resp.get("question_id"):
+                continue
+            qid = resp["question_id"]
+            key = (sub.paper_number, qid)
+            covered_keys.add(key)
+            q = questions_by_id.get(qid)
+            att = attempt_map.get(key)
+            meta = meta_by_id.get(qid, {})
+            selected = resp.get("selected_option")
+            time_ms = int(resp.get("time_spent_ms") or 0)
+            was_visited = resp.get("was_visited")
+            if was_visited is None:
+                was_visited = (selected is not None) or (time_ms > 0)
+            visit_count = int(resp.get("visit_count") if resp.get("visit_count") is not None else (1 if was_visited else 0))
+            answer_changes = int(resp.get("answer_changes") or 0)
+            marked_for_review = bool(resp.get("marked_for_review") or False)
+
+            if selected is not None:
+                is_correct = bool(att.is_correct) if att is not None else (
+                    q is not None and str(selected).strip().lower() == str(q.correct_answer).strip().lower()
+                )
+                status = "correct" if is_correct else "incorrect"
+            else:
+                is_correct = None
+                status = "skipped" if was_visited else "not_visited"
+
+            chapter = (q.topic_id if q else None) or meta.get("chapter") or "Unknown"
+            subject = topic_subjects.get(chapter) or meta.get("subject") or "Unknown"
+            expected_sec = int(q.expected_time_seconds if q and q.expected_time_seconds else meta.get("ideal_time_sec", 60))
+            q_type = meta.get("question_type") or _infer_question_type(q.text if q else "")
+            subtopic = meta.get("subtopic_tag") or chapter
+
+            events.append({
+                "paper_number": sub.paper_number,
+                "question_id": qid,
+                "subject": subject,
+                "chapter": chapter,
+                "subtopic_tag": subtopic,
+                "question_type": q_type,
+                "skill": meta.get("skill") or "",
+                "difficulty": q.difficulty if q else "medium",
+                "has_diagram": bool(meta.get("has_diagram", False)),
+                "status": status,
+                "is_correct": is_correct,
+                "selected_option": selected,
+                "time_spent_ms": time_ms,
+                "time_spent_sec": round(time_ms / 1000.0, 2),
+                "expected_time_sec": expected_sec,
+                "time_ratio": round((time_ms / 1000.0) / max(1, expected_sec), 3),
+                "was_visited": bool(was_visited),
+                "visit_count": visit_count,
+                "answer_changes": answer_changes,
+                "marked_for_review": marked_for_review,
+            })
+
+    # Include any TestAttempt rows recorded directly via /submit_attempt (without ExamSubmission)
+    for att in attempts:
+        key = (att.paper_number, att.question_id)
+        if key in covered_keys:
+            continue
+        q = questions_by_id.get(att.question_id)
+        meta = meta_by_id.get(att.question_id, {})
+        chapter = (q.topic_id if q else None) or meta.get("chapter") or "Unknown"
+        subject = topic_subjects.get(chapter) or meta.get("subject") or "Unknown"
+        expected_sec = int(q.expected_time_seconds if q and q.expected_time_seconds else meta.get("ideal_time_sec", 60))
+        time_ms = int(att.time_taken_seconds or 0) * 1000
+        events.append({
+            "paper_number": att.paper_number,
+            "question_id": att.question_id,
+            "subject": subject,
+            "chapter": chapter,
+            "subtopic_tag": meta.get("subtopic_tag") or chapter,
+            "question_type": meta.get("question_type") or _infer_question_type(q.text if q else ""),
+            "skill": meta.get("skill") or "",
+            "difficulty": q.difficulty if q else "medium",
+            "has_diagram": bool(meta.get("has_diagram", False)),
+            "status": "correct" if att.is_correct else "incorrect",
+            "is_correct": bool(att.is_correct),
+            "selected_option": att.selected_option,
+            "time_spent_ms": time_ms,
+            "time_spent_sec": round(time_ms / 1000.0, 2),
+            "expected_time_sec": expected_sec,
+            "time_ratio": round((time_ms / 1000.0) / max(1, expected_sec), 3),
+            "was_visited": True,
+            "visit_count": 1,
+            "answer_changes": 0,
+            "marked_for_review": False,
+        })
+
+    attempted_ev = [e for e in events if e["status"] in ("correct", "incorrect")]
+    skipped_ev = [e for e in events if e["status"] == "skipped"]
+    not_visited_ev = [e for e in events if e["status"] == "not_visited"]
+    correct_ev = [e for e in attempted_ev if e["is_correct"]]
+
+    by_type_acc: dict[str, list[dict]] = defaultdict(list)
+    by_sub_acc: dict[tuple[str, str, str], list[dict]] = defaultdict(list)
+    for ev in events:
+        by_type_acc[ev["question_type"]].append(ev)
+        by_sub_acc[(ev["chapter"], ev["subtopic_tag"], ev["subject"])].append(ev)
+
+    by_question_type = {}
+    for q_type, rows in sorted(by_type_acc.items()):
+        att_r = [r for r in rows if r["status"] in ("correct", "incorrect")]
+        corr_r = [r for r in att_r if r["is_correct"]]
+        skip_r = [r for r in rows if r["status"] in ("skipped", "not_visited")]
+        by_question_type[q_type] = {
+            "total": len(rows),
+            "attempted": len(att_r),
+            "skipped": len(skip_r),
+            "correct": len(corr_r),
+            "accuracy": round(len(corr_r) / len(att_r), 4) if att_r else None,
+            "avg_time_sec": round(sum(r["time_spent_sec"] for r in att_r) / len(att_r), 2) if att_r else 0.0,
+            "avg_expected_sec": round(sum(r["expected_time_sec"] for r in rows) / len(rows), 2) if rows else 60.0,
+            "answer_changes": sum(r["answer_changes"] for r in rows),
+        }
+
+    by_subtopic = []
+    for (chapter, subtopic_tag, subject), rows in by_sub_acc.items():
+        att_r = [r for r in rows if r["status"] in ("correct", "incorrect")]
+        corr_r = [r for r in att_r if r["is_correct"]]
+        skip_r = [r for r in rows if r["status"] in ("skipped", "not_visited")]
+        acc = round(len(corr_r) / len(att_r), 4) if att_r else None
+        by_subtopic.append({
+            "chapter": chapter,
+            "subtopic_tag": subtopic_tag,
+            "subject": subject,
+            "total": len(rows),
+            "attempted": len(att_r),
+            "skipped": len(skip_r),
+            "correct": len(corr_r),
+            "accuracy": acc,
+            "avg_time_sec": round(sum(r["time_spent_sec"] for r in rows) / len(rows), 2) if rows else 0.0,
+            "revisits": sum(max(0, r["visit_count"] - 1) for r in rows),
+            "answer_changes": sum(r["answer_changes"] for r in rows),
+        })
+    by_subtopic.sort(key=lambda r: (r["accuracy"] if r["accuracy"] is not None else -1.0, -r["skipped"], r["chapter"]))
+
+    total_real_students = int(db.query(func.count(distinct(TestAttempt.student_id))).scalar() or 0)
+    total_real_attempts = int(db.query(func.count(TestAttempt.attempt_id)).scalar() or 0)
+
+    return {
+        "student_id": student_id,
+        "paper_number": paper_number,
+        "overall": {
+            "total_questions": len(events),
+            "attempted": len(attempted_ev),
+            "correct": len(correct_ev),
+            "incorrect": len(attempted_ev) - len(correct_ev),
+            "accuracy": round(len(correct_ev) / len(attempted_ev), 4) if attempted_ev else None,
+            "skipped_after_visit": len(skipped_ev),
+            "not_visited": len(not_visited_ev),
+            "marked_for_review_count": sum(1 for e in events if e["marked_for_review"]),
+            "total_revisits": sum(max(0, e["visit_count"] - 1) for e in events),
+            "total_answer_changes": sum(e["answer_changes"] for e in events),
+            "total_time_ms": sum(e["time_spent_ms"] for e in events),
+            "avg_time_attempted_sec": round(sum(e["time_spent_sec"] for e in attempted_ev) / len(attempted_ev), 2) if attempted_ev else 0.0,
+            "avg_time_skipped_sec": round(sum(e["time_spent_sec"] for e in skipped_ev) / len(skipped_ev), 2) if skipped_ev else 0.0,
+        },
+        "by_question_type": by_question_type,
+        "by_subtopic": by_subtopic,
+        "question_log": events,
+        "retraining_readiness": {
+            "db_students_with_attempts": total_real_students,
+            "db_total_scored_attempts": total_real_attempts,
+            "irt_bkt_em_min_students": 200,
+            "irt_bkt_em_min_attempts": 20000,
+            "deep_kt_min_students": 300,
+            "ready_for_real_irt_bkt_retrain": total_real_students >= 200 and total_real_attempts >= 20000,
+            "ready_for_real_deep_kt_retrain": total_real_students >= 300,
+        },
+    }
 
 
 @router.get("/students/{student_id}/air_estimate")
@@ -192,6 +441,7 @@ def ml_diagnostics(
         attempt_records=attempt_records,
         top_k_actions=top_k_actions,
     )
+    telemetry = _build_student_telemetry(db, student_id)
     return {
         "student_id": student_id,
         "irt_profile": {
@@ -202,7 +452,24 @@ def ml_diagnostics(
         "topic_progression": sorted(topic_progression, key=lambda r: r["topic_theta"]),
         "dina_cognitive_profile": dina_profile,
         "study_plan": plan,
+        "attempt_telemetry": {
+            "overall": telemetry["overall"],
+            "by_question_type": telemetry["by_question_type"],
+            "weakest_subtopics": telemetry["by_subtopic"][:10],
+            "retraining_readiness": telemetry["retraining_readiness"],
+        },
     }
+
+
+@router.get("/students/{student_id}/telemetry")
+def student_telemetry(
+    student_id: str,
+    paper_number: int | None = None,
+    db: Session = Depends(get_db),
+):
+    if not db.query(Student).filter_by(student_id=student_id).first():
+        raise HTTPException(status_code=404, detail="Student not found")
+    return _build_student_telemetry(db, student_id, paper_number=paper_number)
 
 
 @router.get("/mlops/model_provenance")

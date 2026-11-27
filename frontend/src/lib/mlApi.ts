@@ -5,6 +5,7 @@ import type {
   MlDiagnostics,
   PaperSource,
   SocraticRemediation,
+  StudentTelemetry,
   TopicPoolRow,
 } from "../types/ml";
 import { ApiError, api } from "./api";
@@ -60,6 +61,13 @@ export function getQuestionRemediation(
 export function getMlDiagnostics(studentId: string, topKActions = 10): Promise<MlDiagnostics> {
   return getJson<MlDiagnostics>(
     `/students/${encodeURIComponent(studentId)}/ml_diagnostics?top_k_actions=${topKActions}`,
+  );
+}
+
+export function getStudentTelemetry(studentId: string, paperNumber?: number): Promise<StudentTelemetry> {
+  const query = paperNumber !== undefined ? `?paper_number=${paperNumber}` : "";
+  return getJson<StudentTelemetry>(
+    `/students/${encodeURIComponent(studentId)}/telemetry${query}`,
   );
 }
 

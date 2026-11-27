@@ -15,6 +15,8 @@ export interface ExamDraft {
   visited: number[];
   marked: number[];
   timeByQuestion: Record<number, number>;
+  visitsByQuestion?: Record<number, number>;
+  answerChangesByQuestion?: Record<number, number>;
   submissionRequested: boolean;
 }
 

@@ -179,11 +179,21 @@ def _exam_response(question_id: str, answer: schemas.InitialAssessmentAnswerIn |
     milliseconds = answer.time_spent_ms if answer else None
     if milliseconds is None:
         milliseconds = max(0, answer.time_taken_seconds) * 1000 if answer else 0
-    return {
+    entry = {
         "question_id": question_id,
         "selected_option": answer.selected_option.lower() if answer and answer.selected_option else None,
         "time_spent_ms": milliseconds,
     }
+    if answer is not None:
+        if answer.was_visited is not None:
+            entry["was_visited"] = answer.was_visited
+        if answer.visit_count is not None:
+            entry["visit_count"] = answer.visit_count
+        if answer.answer_changes is not None:
+            entry["answer_changes"] = answer.answer_changes
+        if answer.marked_for_review is not None:
+            entry["marked_for_review"] = answer.marked_for_review
+    return entry
 
 
 def _reserve_exam_submission(db: Session, submission: ExamSubmission) -> tuple[ExamSubmission, bool]:

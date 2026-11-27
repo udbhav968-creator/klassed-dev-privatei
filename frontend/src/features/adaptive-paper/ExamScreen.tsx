@@ -103,6 +103,8 @@ export function ExamScreen({
   const requestInFlight = useRef(false);
   const submissionComplete = useRef(false);
   const timeByQuestion = useRef<Record<number, number>>({});
+  const visitsByQuestion = useRef<Record<number, number>>({});
+  const answerChangesByQuestion = useRef<Record<number, number>>({});
   const activeVisit = useRef<{ index: number; startedAt: number } | null>(null);
 
   useEffect(() => {
@@ -115,6 +117,8 @@ export function ExamScreen({
       deadlineAt.current = draft.deadlineAt;
       submissionRequested.current = draft.submissionRequested;
       timeByQuestion.current = draft.timeByQuestion;
+      visitsByQuestion.current = draft.visitsByQuestion ?? {};
+      answerChangesByQuestion.current = draft.answerChangesByQuestion ?? {};
       setRemainingSeconds(Math.max(0, Math.ceil((draft.deadlineAt - Date.now()) / 1000)));
       setQuestions(draft.questions);
       setSelectedIndex(draft.selectedIndex);
@@ -203,6 +207,8 @@ export function ExamScreen({
       visited: [...visited],
       marked: [...marked],
       timeByQuestion: timeByQuestion.current,
+      visitsByQuestion: visitsByQuestion.current,
+      answerChangesByQuestion: answerChangesByQuestion.current,
       submissionRequested: submissionRequested.current,
     });
   }, [studentId, initialAssessment, paperNumber, source, questions, selectedIndex, answers, visited, marked]);
@@ -228,6 +234,7 @@ export function ExamScreen({
   useEffect(() => {
     if (loadState !== "ready" || !questions[index] || confirmingSubmit || submissionRequested.current) return;
     setVisited((prev) => prev.has(index) ? prev : new Set(prev).add(index));
+    visitsByQuestion.current[index] = (visitsByQuestion.current[index] ?? 0) + 1;
 
     function trackVisibleQuestion() {
       const now = Date.now();
@@ -277,12 +284,19 @@ export function ExamScreen({
 
   function selectOption(optionIndex: number) {
     if (!canEdit()) return;
-    setAnswers((prev) => ({ ...prev, [index]: optionIndex }));
+    setAnswers((prev) => {
+      if (index in prev && prev[index] !== optionIndex) {
+        answerChangesByQuestion.current[index] = (answerChangesByQuestion.current[index] ?? 0) + 1;
+      }
+      return { ...prev, [index]: optionIndex };
+    });
   }
 
   function clearResponse() {
     if (!canEdit()) return;
     setAnswers((prev) => {
+      if (!(index in prev)) return prev;
+      answerChangesByQuestion.current[index] = (answerChangesByQuestion.current[index] ?? 0) + 1;
       const next = { ...prev };
       delete next[index];
       return next;
@@ -322,11 +336,16 @@ export function ExamScreen({
       const responses = questions.map((question, questionIndex) => {
         const optionIndex = answers[questionIndex];
         const milliseconds = Math.min(EXAM_DURATION_MS, timeByQuestion.current[questionIndex] ?? 0);
+        const wasVisited = visited.has(questionIndex);
         return {
           question_id: question.question_id,
           selected_option: optionIndex === undefined ? null : OPTION_LETTERS[optionIndex],
           time_taken_seconds: Math.round(milliseconds / 1000),
           time_spent_ms: milliseconds,
+          was_visited: wasVisited,
+          visit_count: visitsByQuestion.current[questionIndex] ?? (wasVisited ? 1 : 0),
+          answer_changes: answerChangesByQuestion.current[questionIndex] ?? 0,
+          marked_for_review: marked.has(questionIndex),
         };
       });
       if (initialAssessment) {

@@ -124,4 +124,71 @@ export interface MlDiagnostics {
   }[];
   dina_cognitive_profile: Record<string, unknown>;
   study_plan: Record<string, unknown>;
+  attempt_telemetry?: {
+    overall: TelemetryOverall;
+    by_question_type: Record<string, QuestionTypeTelemetry>;
+    weakest_subtopics: SubtopicTelemetry[];
+    retraining_readiness: RetrainingReadiness;
+  };
+}
+
+export interface TelemetryOverall {
+  total_questions: number;
+  attempted: number;
+  correct: number;
+  incorrect: number;
+  accuracy: number | null;
+  skipped_after_visit: number;
+  not_visited: number;
+  marked_for_review_count: number;
+  total_revisits: number;
+  total_answer_changes: number;
+  total_time_ms: number;
+  avg_time_attempted_sec: number;
+  avg_time_skipped_sec: number;
+}
+
+export interface QuestionTypeTelemetry {
+  total: number;
+  attempted: number;
+  skipped: number;
+  correct: number;
+  accuracy: number | null;
+  avg_time_sec: number;
+  avg_expected_sec: number;
+  answer_changes: number;
+}
+
+export interface SubtopicTelemetry {
+  chapter: string;
+  subtopic_tag: string;
+  subject: string;
+  total: number;
+  attempted: number;
+  skipped: number;
+  correct: number;
+  accuracy: number | null;
+  avg_time_sec: number;
+  revisits: number;
+  answer_changes: number;
+}
+
+export interface RetrainingReadiness {
+  db_students_with_attempts: number;
+  db_total_scored_attempts: number;
+  irt_bkt_em_min_students: number;
+  irt_bkt_em_min_attempts: number;
+  deep_kt_min_students: number;
+  ready_for_real_irt_bkt_retrain: boolean;
+  ready_for_real_deep_kt_retrain: boolean;
+}
+
+export interface StudentTelemetry {
+  student_id: string;
+  paper_number: number | null;
+  overall: TelemetryOverall;
+  by_question_type: Record<string, QuestionTypeTelemetry>;
+  by_subtopic: SubtopicTelemetry[];
+  question_log: Record<string, unknown>[];
+  retraining_readiness: RetrainingReadiness;
 }

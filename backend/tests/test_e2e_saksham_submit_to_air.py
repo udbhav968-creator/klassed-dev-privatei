@@ -522,6 +522,156 @@ def test_socratic_remediation_and_ml_diagnostics_endpoints():
     db.close()
 
 
+def test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export():
+    """
+    Verifies full behavioral + metadata telemetry:
+      - Numerical vs Conceptual accuracy, skips, and time breakdown
+      - Subtopic (topic_tag) breakdown
+      - Skipped-after-visit vs Not-visited vs Answered
+      - visit_count, answer_changes, marked_for_review, time_spent_ms
+      - Exporting DB attempts to CSV compatible with ml/model/student_response_training.py
+    """
+    import tempfile
+    from app.export_attempts_for_ml import export_attempts_to_csv
+
+    client, db = _make_client_and_db()
+    bank = json.loads((ML_ROOT / "data" / "tagged_questions" / "neet_questions_clean.json").read_text(encoding="utf-8"))
+    numerical_qs = [q for q in bank if q.get("question_type") == "Numerical"][:3]
+    conceptual_qs = [q for q in bank if q.get("question_type") == "Conceptual"][:3]
+    selected_qs = numerical_qs + conceptual_qs
+
+    seen_topics = set()
+    for q in selected_qs:
+        ch = q["chapter"]
+        if ch not in seen_topics:
+            seen_topics.add(ch)
+            db.add(Topic(topic_id=ch, name=ch, subject=q["subject"]))
+        db.add(Question(
+            question_id=q["question_id"],
+            topic_id=ch,
+            difficulty=q["difficulty_level"],
+            expected_time_seconds=int(q.get("ideal_time_sec") or 60),
+            text=q["question_text"],
+            options=[q["option_a"], q["option_b"], q["option_c"], q["option_d"]],
+            correct_answer="a",
+        ))
+    db.add(Student(
+        student_id="S_TEL",
+        name="Telemetry Student",
+        email="tel@example.com",
+        password_hash="x",
+        onboarded=True,
+    ))
+    db.commit()
+
+    # Numerical: 1 correct (revisited, 2 option changes), 1 wrong (marked for review), 1 skipped after visiting 40s
+    # Conceptual: 2 correct, 1 never visited
+    payload_answers = [
+        {
+            "question_id": numerical_qs[0]["question_id"],
+            "selected_option": "a",
+            "time_spent_ms": 85000,
+            "was_visited": True,
+            "visit_count": 3,
+            "answer_changes": 2,
+            "marked_for_review": False,
+        },
+        {
+            "question_id": numerical_qs[1]["question_id"],
+            "selected_option": "b",
+            "time_spent_ms": 110000,
+            "was_visited": True,
+            "visit_count": 2,
+            "answer_changes": 1,
+            "marked_for_review": True,
+        },
+        {
+            "question_id": numerical_qs[2]["question_id"],
+            "selected_option": None,
+            "time_spent_ms": 40000,
+            "was_visited": True,
+            "visit_count": 2,
+            "answer_changes": 0,
+            "marked_for_review": True,
+        },
+        {
+            "question_id": conceptual_qs[0]["question_id"],
+            "selected_option": "a",
+            "time_spent_ms": 25000,
+            "was_visited": True,
+            "visit_count": 1,
+            "answer_changes": 0,
+            "marked_for_review": False,
+        },
+        {
+            "question_id": conceptual_qs[1]["question_id"],
+            "selected_option": "a",
+            "time_spent_ms": 30000,
+            "was_visited": True,
+            "visit_count": 1,
+            "answer_changes": 0,
+            "marked_for_review": False,
+        },
+        {
+            "question_id": conceptual_qs[2]["question_id"],
+            "selected_option": None,
+            "time_spent_ms": 0,
+            "was_visited": False,
+            "visit_count": 0,
+            "answer_changes": 0,
+            "marked_for_review": False,
+        },
+    ]
+
+    r_sub = client.post("/students/S_TEL/papers/submit", json={
+        "submission_id": str(uuid.uuid4()),
+        "paper_number": 1,
+        "answers": payload_answers,
+    })
+    assert r_sub.status_code == 200, r_sub.text
+
+    r_tel = client.get("/students/S_TEL/telemetry?paper_number=1")
+    assert r_tel.status_code == 200, r_tel.text
+    tel = r_tel.json()
+    ov = tel["overall"]
+    assert ov["total_questions"] == 6
+    assert ov["attempted"] == 4
+    assert ov["correct"] == 3
+    assert ov["incorrect"] == 1
+    assert ov["skipped_after_visit"] == 1
+    assert ov["not_visited"] == 1
+    assert ov["marked_for_review_count"] == 2
+    assert ov["total_revisits"] == 4  # (3-1)+(2-1)+(2-1)
+    assert ov["total_answer_changes"] == 3
+
+    num_stats = tel["by_question_type"]["Numerical"]
+    con_stats = tel["by_question_type"]["Conceptual"]
+    assert num_stats["attempted"] == 2 and num_stats["skipped"] == 1 and num_stats["accuracy"] == 0.5
+    assert con_stats["attempted"] == 2 and con_stats["skipped"] == 1 and con_stats["accuracy"] == 1.0
+    assert len(tel["by_subtopic"]) >= 2
+    assert all(row["subtopic_tag"] for row in tel["by_subtopic"])
+    assert tel["retraining_readiness"]["ready_for_real_irt_bkt_retrain"] is False
+
+    # Verify ML CSV export bridge matches student_response_training.load_attempts()
+    if str(ML_ROOT) not in sys.path:
+        sys.path.insert(0, str(ML_ROOT))
+    import model.student_response_training as srt
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_csv = Path(tmpdir) / "student_attempts.csv"
+        exp_info = export_attempts_to_csv(db, out_csv)
+        assert exp_info["rows_exported"] == 4 and exp_info["unique_students"] == 1
+        df, _ = srt.load_attempts(out_csv)
+        assert len(df) == 4
+        assert set(["student_id", "question_id", "is_correct", "chapter", "subject"]).issubset(df.columns)
+
+    print(
+        f"[PASS] test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export "
+        f"(Numerical acc={num_stats['accuracy']}, Conceptual acc={con_stats['accuracy']}, "
+        f"revisits={ov['total_revisits']}, changes={ov['total_answer_changes']})"
+    )
+    db.close()
+
+
 if __name__ == "__main__":
     test_submit_full_paper_idempotency_and_air_estimate()
     test_submit_full_paper_case_insensitive_answer_key()
@@ -529,4 +679,5 @@ if __name__ == "__main__":
     test_difficulty_step_down_hard_to_medium_to_easy_and_non_repeating()
     test_irt_adaptive_paper_steps_down_and_increases_weak_topic_share()
     test_socratic_remediation_and_ml_diagnostics_endpoints()
-    print("\nALL 6 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
+    test_rich_attempt_telemetry_subtopic_numerical_skips_and_ml_export()
+    print("\nALL 7 E2E SAKSHAM <-> ML PLATFORM TESTS PASSED!")
