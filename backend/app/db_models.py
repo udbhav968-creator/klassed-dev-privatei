@@ -116,4 +116,4 @@ class ServingLog(Base):
     student_theta_at_serve = Column(Float, nullable=True)
     propensity_score = Column(Float, nullable=True)       # P(question selected | candidate pool)
     model_version = Column(String, nullable=False, default="irt_3pl_prior_v1")
-    served_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    served_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None), nullable=False)
