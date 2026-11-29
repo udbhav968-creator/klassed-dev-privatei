@@ -6,9 +6,9 @@ from uuid import UUID
 class AttemptIn(BaseModel):
     student_id: str
     question_id: str
-    paper_number: int
+    paper_number: int = Field(ge=1)
     selected_option: str
-    time_taken_seconds: int
+    time_taken_seconds: int = Field(ge=0, le=10_800)
 
 
 class TopicStateOut(BaseModel):
@@ -54,8 +54,12 @@ class OnboardingIn(BaseModel):
 class InitialAssessmentAnswerIn(BaseModel):
     question_id: str
     selected_option: Optional[str] = None
-    time_taken_seconds: int = 0
+    time_taken_seconds: int = Field(default=0, ge=0, le=10_800)
     time_spent_ms: int | None = Field(default=None, ge=0, le=10_800_000)
+    was_visited: Optional[bool] = None
+    visit_count: Optional[int] = Field(default=None, ge=0, le=500)
+    answer_changes: Optional[int] = Field(default=None, ge=0, le=500)
+    marked_for_review: Optional[bool] = None
 
 
 class InitialAssessmentSubmitIn(BaseModel):

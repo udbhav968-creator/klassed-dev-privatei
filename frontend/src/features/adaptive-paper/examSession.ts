@@ -1,4 +1,5 @@
 import type { QuestionOut } from "../../types";
+import type { PaperSource } from "../../types/ml";
 
 export const EXAM_DURATION_SECONDS = 180 * 60;
 export const EXAM_DURATION_MS = EXAM_DURATION_SECONDS * 1000;
@@ -6,6 +7,7 @@ export const EXAM_DURATION_MS = EXAM_DURATION_SECONDS * 1000;
 export interface ExamDraft {
   submissionId: string;
   paperNumber: number;
+  source?: PaperSource;
   deadlineAt: number;
   questions: QuestionOut[];
   selectedIndex: number | null;
@@ -13,6 +15,8 @@ export interface ExamDraft {
   visited: number[];
   marked: number[];
   timeByQuestion: Record<number, number>;
+  visitsByQuestion?: Record<number, number>;
+  answerChangesByQuestion?: Record<number, number>;
   submissionRequested: boolean;
 }
 

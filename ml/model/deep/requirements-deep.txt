@@ -1,0 +1,2 @@
+torch==2.14.1
+sentence-transformers>=5.0

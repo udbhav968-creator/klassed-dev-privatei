@@ -1,0 +1,239 @@
+{
+  "status": "ingested",
+  "source_file": "neet_samples_001_to_101_verified.json",
+  "rows_in_file": 16689,
+  "accepted": 9264,
+  "rejected": 7425,
+  "rejection_reasons": {
+    "duplicate_options": 671,
+    "chapter_unresolved_low_confidence": 2633,
+    "missing_question_text": 184,
+    "ocr_foreign_script_in_option": 85,
+    "ocr_foreign_script_in_question": 46,
+    "duplicate_of_pyq": 4088,
+    "duplicate_content": 1359,
+    "ocr_garbled_question": 55,
+    "ocr_garbled_option": 49,
+    "subject_chapter_conflict": 9
+  },
+  "cold_start_recomputed": 0,
+  "cold_start_cached": 9264,
+  "paper_sources": 83,
+  "by_subject": {
+    "Physics": 3401,
+    "Chemistry": 1692,
+    "Biology": 4171
+  },
+  "by_difficulty": {
+    "basic": 3680,
+    "medium": 4840,
+    "advanced": 744
+  },
+  "by_subject_difficulty": {
+    "Physics": {
+      "basic": 431,
+      "medium": 2746,
+      "advanced": 224
+    },
+    "Chemistry": {
+      "medium": 1186,
+      "basic": 316,
+      "advanced": 190
+    },
+    "Biology": {
+      "basic": 2933,
+      "medium": 908,
+      "advanced": 330
+    }
+  },
+  "with_diagrams": 442,
+  "chapters_covered": 63,
+  "chapters_missing_a_tier": [
+    "Chemistry::Alcohols, Phenols & Ethers::advanced",
+    "Chemistry::Environmental Chemistry::advanced",
+    "Chemistry::Environmental Chemistry::basic",
+    "Chemistry::Environmental Chemistry::medium",
+    "Chemistry::General Organic Chemistry::advanced",
+    "Chemistry::General Organic Chemistry::basic",
+    "Chemistry::General Principles & Metallurgy::advanced",
+    "Chemistry::General Principles & Metallurgy::basic",
+    "Chemistry::General Principles & Metallurgy::medium",
+    "Chemistry::Hydrocarbons::advanced",
+    "Chemistry::States of Matter::advanced",
+    "Chemistry::States of Matter::basic",
+    "Chemistry::Surface Chemistry::advanced",
+    "Chemistry::Surface Chemistry::basic",
+    "Chemistry::s-Block Elements::advanced",
+    "Chemistry::s-Block Elements::basic",
+    "Chemistry::s-Block Elements::medium",
+    "Physics::Electromagnetic Induction::basic",
+    "Physics::Electromagnetic Waves::advanced",
+    "Physics::Gravitation::basic",
+    "Physics::Thermal Physics::advanced",
+    "Physics::Wave Optics::basic"
+  ],
+  "linked_b_mean_by_tier": {
+    "advanced": 1.9696,
+    "basic": -1.484,
+    "medium": 0.3903
+  },
+  "chapter_resolution": {
+    "resolver_version": "chapter-resolver-v1",
+    "policy": "exact or NCERT-alias labels are kept as verified by the content team; generic, unknown and conflicting labels are classified only at >= 90% held-out precision, otherwise quarantined with top-3 suggestions",
+    "classifier_metrics_by_subject": {
+      "Biology": {
+        "train_items": 4340,
+        "holdout_items": 1084,
+        "classes": 20,
+        "holdout_top1_accuracy": 0.5664,
+        "confidence_threshold": 0.84,
+        "holdout_coverage_at_threshold": 0.0978,
+        "holdout_precision_at_threshold": 0.9151
+      },
+      "Chemistry": {
+        "train_items": 2019,
+        "holdout_items": 504,
+        "classes": 24,
+        "holdout_top1_accuracy": 0.5913,
+        "confidence_threshold": 1.0,
+        "holdout_coverage_at_threshold": 0.0,
+        "holdout_precision_at_threshold": 0.0
+      },
+      "Physics": {
+        "train_items": 3548,
+        "holdout_items": 887,
+        "classes": 22,
+        "holdout_top1_accuracy": 0.6877,
+        "confidence_threshold": 0.79,
+        "holdout_coverage_at_threshold": 0.4408,
+        "holdout_precision_at_threshold": 0.9003
+      }
+    },
+    "resolution_counts": {
+      "exact": 9960,
+      "chapter_unresolved_low_confidence": 2633,
+      "alias": 3700,
+      "classifier_unknown": 42,
+      "subject_chapter_conflict": 9,
+      "classifier_generic": 345
+    },
+    "label_distribution_red_flags": [
+      {
+        "subject": "Physics",
+        "chapter": "Kinematics",
+        "unique_items": 2244,
+        "share_in_samples": 0.5371,
+        "share_in_pyq": 0.1252,
+        "overrepresentation": 4.29
+      },
+      {
+        "subject": "Biology",
+        "chapter": "Biological Classification",
+        "unique_items": 1075,
+        "share_in_samples": 0.2232,
+        "share_in_pyq": 0.0833,
+        "overrepresentation": 2.68
+      }
+    ]
+  },
+  "accepted_by_chapter_method": {
+    "exact": 7696,
+    "alias": 1472,
+    "classifier_unknown": 1,
+    "classifier_generic": 95
+  },
+  "linking": {
+    "method": "tier-anchored linking: within each subject x verified-tier cell, cold-start (a, b, c) are rescaled so the cell's mean/spread match the calibrated PYQ cell; cold-start ordering within the cell is kept",
+    "assumption": "a verified difficulty tier means the same in sample papers as in PYQs; replace with empirical calibration once student responses exist",
+    "cells": {
+      "Biology::advanced": {
+        "n_sample": 330,
+        "raw_mean_b": -0.2052,
+        "raw_sd_b": 0.6547,
+        "target_mean_b": 1.6965,
+        "target_sd_b": 0.2185,
+        "target_mean_a": 1.9608,
+        "target_mean_c": 0.1642
+      },
+      "Biology::basic": {
+        "n_sample": 2933,
+        "raw_mean_b": -1.6883,
+        "raw_sd_b": 0.4463,
+        "target_mean_b": -1.5525,
+        "target_sd_b": 0.0343,
+        "target_mean_a": 1.2356,
+        "target_mean_c": 0.2325
+      },
+      "Biology::medium": {
+        "n_sample": 908,
+        "raw_mean_b": -0.8828,
+        "raw_sd_b": 0.7071,
+        "target_mean_b": -0.1272,
+        "target_sd_b": 0.1334,
+        "target_mean_a": 1.529,
+        "target_mean_c": 0.2025
+      },
+      "Chemistry::advanced": {
+        "n_sample": 190,
+        "raw_mean_b": -0.2587,
+        "raw_sd_b": 0.7968,
+        "target_mean_b": 1.9335,
+        "target_sd_b": 0.2509,
+        "target_mean_a": 1.97,
+        "target_mean_c": 0.1507
+      },
+      "Chemistry::basic": {
+        "n_sample": 316,
+        "raw_mean_b": -1.5746,
+        "raw_sd_b": 0.5541,
+        "target_mean_b": -1.3866,
+        "target_sd_b": 0.0608,
+        "target_mean_a": 1.211,
+        "target_mean_c": 0.2365
+      },
+      "Chemistry::medium": {
+        "n_sample": 1186,
+        "raw_mean_b": -1.0076,
+        "raw_sd_b": 0.6641,
+        "target_mean_b": 0.1499,
+        "target_sd_b": 0.2186,
+        "target_mean_a": 1.5323,
+        "target_mean_c": 0.2083
+      },
+      "Physics::advanced": {
+        "n_sample": 224,
+        "raw_mean_b": 0.8727,
+        "raw_sd_b": 0.8938,
+        "target_mean_b": 2.4024,
+        "target_sd_b": 0.1254,
+        "target_mean_a": 2.0411,
+        "target_mean_c": 0.1526
+      },
+      "Physics::basic": {
+        "n_sample": 431,
+        "raw_mean_b": -1.4485,
+        "raw_sd_b": 0.4999,
+        "target_mean_b": -1.09,
+        "target_sd_b": 0.1859,
+        "target_mean_a": 1.2452,
+        "target_mean_c": 0.2336
+      },
+      "Physics::medium": {
+        "n_sample": 2746,
+        "raw_mean_b": -0.7604,
+        "raw_sd_b": 0.6884,
+        "target_mean_b": 0.6652,
+        "target_sd_b": 0.2296,
+        "target_mean_a": 1.6134,
+        "target_mean_c": 0.1914
+      }
+    },
+    "cold_start_validity_on_pyq_anchors": {
+      "anchor_items": 2400,
+      "raw_b_correlation": 0.8844,
+      "raw_b_rmse": 0.8217,
+      "linked_b_rmse": 0.1622,
+      "linked_b_correlation": 0.9915
+    }
+  }
+}

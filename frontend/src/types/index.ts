@@ -109,4 +109,8 @@ export interface InitialAssessmentAnswer {
   selected_option: OptionLetter | null;
   time_taken_seconds: number;
   time_spent_ms: number;
+  was_visited?: boolean;
+  visit_count?: number;
+  answer_changes?: number;
+  marked_for_review?: boolean;
 }

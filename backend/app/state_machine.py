@@ -7,8 +7,8 @@ reimplement these rules — import and call process_answer() everywhere.
 Rules (rolling-window based, not single-answer-triggered):
   basic    -> medium   : 2 correct out of last 3
   medium   -> advanced : 3 correct IN A ROW (a true streak, not just a window)
-  medium   -> basic    : 2 wrong out of last 3
-  advanced -> medium   : last 2 answers both wrong
+  medium   -> basic    : last 2 answers both wrong, OR 2 wrong out of last 3
+  advanced -> medium   : last 2 answers both wrong, OR 2 wrong out of last 3
 """
 from .db_models import StudentTopicState
 
@@ -23,6 +23,8 @@ def process_answer(state: StudentTopicState, is_correct: bool) -> StudentTopicSt
     results.append(is_correct)
     results = results[-WINDOW_SIZE:]
     state.last_3_results = results
+    wrong_count = results.count(False)
+    two_wrong_in_a_row = len(results) >= 2 and results[-2:] == [False, False]
 
     if state.level == "basic":
         state.streak = (state.streak + 1) if is_correct else 0
@@ -33,18 +35,18 @@ def process_answer(state: StudentTopicState, is_correct: bool) -> StudentTopicSt
 
     elif state.level == "medium":
         state.streak = (state.streak + 1) if is_correct else 0
-        wrong_count = results.count(False)
         if state.streak >= 3:
             state.level = "advanced"
             state.streak = 0
             state.last_3_results = []
-        elif len(results) >= WINDOW_SIZE and wrong_count >= 2:
+        elif two_wrong_in_a_row or (len(results) >= WINDOW_SIZE and wrong_count >= 2):
             state.level = "basic"
             state.streak = 0
             state.last_3_results = []
 
     elif state.level == "advanced":
-        if len(results) >= 2 and results[-2:] == [False, False]:
+        state.streak = (state.streak + 1) if is_correct else 0
+        if two_wrong_in_a_row or (len(results) >= WINDOW_SIZE and wrong_count >= 2):
             state.level = "medium"
             state.streak = 0
             state.last_3_results = []

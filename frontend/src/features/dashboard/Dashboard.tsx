@@ -3,13 +3,23 @@ import { api, ApiError } from "../../lib/api";
 import type { Analytics, InitialAssessment, RecentAttempt, TopicState } from "../../types";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
+import { AirEstimatePanel } from "../ml/AirEstimatePanel";
+import { StudyPlanPanel } from "../ml/StudyPlanPanel";
 import { DifficultyBadge, PaceBadge } from "../../components/ui/Badge";
 
 type LoadState = "loading" | "ready" | "error";
-type DashboardTab = "overview" | "subjects" | "topics" | "activity";
+type DashboardTab = "overview" | "study-plan" | "subjects" | "topics" | "activity";
 const subjectOrder = ["Physics", "Chemistry", "Biology"];
 
-export function Dashboard({ studentId, onStartPaper }: { studentId: string; onStartPaper: () => void }) {
+export function Dashboard({
+  studentId,
+  onStartPaper,
+  onPracticeTopic,
+}: {
+  studentId: string;
+  onStartPaper: () => void;
+  onPracticeTopic?: (topicId: string) => void;
+}) {
   const [topics, setTopics] = useState<TopicState[]>([]);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [initialAssessment, setInitialAssessment] = useState<InitialAssessment | null>(null);
@@ -77,6 +87,7 @@ export function Dashboard({ studentId, onStartPaper }: { studentId: string; onSt
   const hasAttempts = analytics.total_attempts > 0;
   const tabs: { id: DashboardTab; label: string }[] = [
     { id: "overview", label: "Overview" },
+    { id: "study-plan", label: "AI Study Plan" },
     { id: "subjects", label: "Subjects" },
     { id: "topics", label: "Topic mastery" },
     { id: "activity", label: "Activity" },
@@ -118,6 +129,22 @@ export function Dashboard({ studentId, onStartPaper }: { studentId: string; onSt
           </button>
         ))}
       </nav>
+
+      {activeTab === "overview" && (
+        <AirEstimatePanel
+          studentId={studentId}
+          refreshKey={refreshKey}
+          onPracticeTopic={onPracticeTopic}
+        />
+      )}
+
+      {activeTab === "study-plan" && (
+        <StudyPlanPanel
+          studentId={studentId}
+          refreshKey={refreshKey}
+          onPracticeTopic={onPracticeTopic}
+        />
+      )}
 
       {(activeTab === "overview" || activeTab === "subjects") && (
         <section aria-label="Performance summary">

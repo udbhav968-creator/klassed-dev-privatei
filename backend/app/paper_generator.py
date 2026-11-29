@@ -16,7 +16,7 @@ import random
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
-from .db_models import Question, StudentTopicState, Topic
+from .db_models import Question, StudentTopicState, TestAttempt, Topic
 from .paths import MODEL_DIR
 
 
@@ -111,18 +111,36 @@ def generate_initial_assessment(db: Session) -> list[Question]:
     return paper
 
 
+def _canonical_chapter(topic_id: str) -> str:
+    for suffix in (" (Physics)", " (Chemistry)", " (Biology)"):
+        if topic_id.endswith(suffix):
+            return topic_id[: -len(suffix)]
+    return topic_id
+
+
 def _generate_full_cbt(db: Session, student_id: str, subject_by_topic: dict[str, str]) -> list[Question]:
     pools = _section_question_pools(db, subject_by_topic)
     state_map = _get_student_topic_states(db, student_id)
+    seen_ids = _get_seen_question_ids(db, student_id)
+    split_counts: dict[str, int] = {}
+    for tid in subject_by_topic:
+        base = _canonical_chapter(tid)
+        split_counts[base] = split_counts.get(base, 0) + 1
+
     paper = []
     for subject, required in NEET_SECTION_LENGTHS.items():
-        weights = {
-            topic: weight
-            for topic, weight in _TOPIC_IMPORTANCE.items()
-            if subject_by_topic.get(topic) == subject
-        }
+        weights = {}
+        for tid, subj in subject_by_topic.items():
+            if subj != subject:
+                continue
+            if tid in _TOPIC_IMPORTANCE:
+                weights[tid] = _TOPIC_IMPORTANCE[tid]
+            else:
+                base = _canonical_chapter(tid)
+                if base in _TOPIC_IMPORTANCE:
+                    weights[tid] = _TOPIC_IMPORTANCE[base] / max(1, split_counts.get(base, 1))
         allocations = allocate_questions(required, weights) if weights else {}
-        paper.extend(_select_questions(pools[subject], state_map, allocations, required))
+        paper.extend(_select_questions(pools[subject], state_map, allocations, required, seen_ids=seen_ids))
     return paper
 
 
@@ -155,6 +173,7 @@ def generate_paper(
         _get_student_topic_states(db, student_id),
         allocate_questions(total_length),
         total_length,
+        seen_ids=_get_seen_question_ids(db, student_id),
     )
 
 
@@ -166,12 +185,20 @@ def _get_student_topic_states(db: Session, student_id: str) -> dict[str, Student
     }
 
 
+def _get_seen_question_ids(db: Session, student_id: str) -> set[str]:
+    rows = db.query(TestAttempt.question_id).filter_by(student_id=student_id).distinct().all()
+    return {row[0] for row in rows}
+
+
 def _select_questions(
     all_questions: list[Question],
     state_map: dict[str, StudentTopicState],
     allocations: dict,
     total_length: int,
+    *,
+    seen_ids: set[str] | None = None,
 ) -> list[Question]:
+    seen_ids = seen_ids or set()
     topic_pools = {}
 
     for question in all_questions:
@@ -182,7 +209,9 @@ def _select_questions(
     paper = []
     selected_ids = set()
 
-    # Select questions topic by topic.
+    # Select questions topic by topic: prefer unseen questions at the student's
+    # target difficulty, falling back to adjacent unseen difficulties before
+    # ever repeating previously attempted items.
     for topic_id, required in allocations.items():
 
         if required == 0:
@@ -200,41 +229,41 @@ def _select_questions(
 
         selected_for_topic = []
 
-        # Prefer the student's current difficulty.
-        # Fall back to other difficulties if necessary.
-        for difficulty in difficulty_order:
+        for allow_seen in (False, True):
+            for difficulty in difficulty_order:
 
-            remaining = required - len(selected_for_topic)
+                remaining = required - len(selected_for_topic)
 
-            if remaining <= 0:
-                break
+                if remaining <= 0:
+                    break
 
-            candidates = [
-                q for q in pool
-                if q.difficulty == difficulty
-                and q.question_id not in selected_ids
-            ]
+                candidates = [
+                    q for q in pool
+                    if q.difficulty == difficulty
+                    and q.question_id not in selected_ids
+                    and (allow_seen or q.question_id not in seen_ids)
+                ]
 
-            take = min(remaining, len(candidates))
+                take = min(remaining, len(candidates))
 
-            chosen = random.sample(candidates, take)
+                chosen = random.sample(candidates, take)
 
-            selected_for_topic.extend(chosen)
+                selected_for_topic.extend(chosen)
 
-            for question in chosen:
-                selected_ids.add(question.question_id)
+                for question in chosen:
+                    selected_ids.add(question.question_id)
 
         paper.extend(selected_for_topic)
 
-    # Fill any remaining slots from the same question pool.
+    # Fill any remaining slots from the same question pool (unseen first).
     shortage = total_length - len(paper)
 
     if shortage > 0:
 
         fallback_buckets = {
-            0: [],
-            1: [],
-            2: [],
+            (allow_seen, rank): []
+            for allow_seen in (False, True)
+            for rank in (0, 1, 2)
         }
 
         for question in all_questions:
@@ -257,14 +286,16 @@ def _select_questions(
             )
 
             if rank < 3:
-                fallback_buckets[rank].append(question)
+                fallback_buckets[(question.question_id in seen_ids, rank)].append(question)
 
-        # Prefer current difficulty, then fallback difficulties.
+        # Prefer unseen questions at current difficulty, then unseen fallbacks, then seen.
         remaining_candidates = []
 
-        for rank in [0, 1, 2]:
-            random.shuffle(fallback_buckets[rank])
-            remaining_candidates.extend(fallback_buckets[rank])
+        for allow_seen in (False, True):
+            for rank in (0, 1, 2):
+                bucket = fallback_buckets[(allow_seen, rank)]
+                random.shuffle(bucket)
+                remaining_candidates.extend(bucket)
 
         selected_extra = remaining_candidates[:shortage]
 
