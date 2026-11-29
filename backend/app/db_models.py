@@ -10,6 +10,10 @@ import datetime
 Base = declarative_base()
 
 
+def _utc_now():
+    return datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
+
+
 class Student(Base):
     __tablename__ = "students"
     student_id = Column(String, primary_key=True)
@@ -24,7 +28,7 @@ class Student(Base):
     target_neet_year = Column(Integer, nullable=True)
     onboarded = Column(Boolean, default=False, nullable=False)
 
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
 
 
 class InitialAssessment(Base):
@@ -36,7 +40,7 @@ class InitialAssessment(Base):
     answered_count = Column(Integer, nullable=False, default=0)
     correct_count = Column(Integer, nullable=False, default=0)
     score_percent = Column(Float, nullable=True)
-    created_at = Column(DateTime, default=datetime.datetime.utcnow)
+    created_at = Column(DateTime, default=_utc_now)
     completed_at = Column(DateTime, nullable=True)
 
 
@@ -83,7 +87,7 @@ class TestAttempt(Base):
     is_correct = Column(Boolean, nullable=False)
     time_taken_seconds = Column(Integer, nullable=False)
     selected_option = Column(String, nullable=False)
-    timestamp = Column(DateTime, default=datetime.datetime.utcnow)
+    timestamp = Column(DateTime, default=_utc_now)
 
 
 class ExamSubmission(Base):
@@ -94,7 +98,7 @@ class ExamSubmission(Base):
     paper_number = Column(Integer, nullable=False)
     initial_assessment_id = Column(Integer, ForeignKey("initial_assessments.assessment_id"), nullable=True)
     responses = Column(JSON, nullable=False)
-    submitted_at = Column(DateTime, default=datetime.datetime.utcnow, nullable=False)
+    submitted_at = Column(DateTime, default=_utc_now, nullable=False)
 
 
 class ServingLog(Base):
@@ -116,4 +120,4 @@ class ServingLog(Base):
     student_theta_at_serve = Column(Float, nullable=True)
     propensity_score = Column(Float, nullable=True)       # P(question selected | candidate pool)
     model_version = Column(String, nullable=False, default="irt_3pl_prior_v1")
-    served_at = Column(DateTime, default=lambda: datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None), nullable=False)
+    served_at = Column(DateTime, default=_utc_now, nullable=False)

@@ -37,7 +37,7 @@ export async function completeOnboarding(
   studentId: string,
   payload: OnboardingPayload
 ): Promise<Student> {
-  const res = await fetch(`${API_BASE}/students/${studentId}/onboarding`, {
+  const res = await fetch(`${API_BASE}/students/${encodeURIComponent(studentId)}/onboarding`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),

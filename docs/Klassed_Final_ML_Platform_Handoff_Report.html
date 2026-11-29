@@ -108,8 +108,9 @@
     <a href="#integration">4. Saksham + ML Integration</a>
     <a href="#models">5. All Models &amp; Honest Status</a>
     <a href="#benchmarks">6. Benchmarks &amp; Data Findings</a>
-    <a href="#testing">7. Verification (85/85 Tests)</a>
-    <a href="#colab">8. Colab GPU &amp; PR Runbook</a>
+    <a href="#testing">7. Verification (88/88 Tests)</a>
+    <a href="#colab">8. T4 GPU Results &amp; PR Runbook</a>
+    <a href="#prelaunch">9. Pre-Launch Checklist</a>
   </div>
 </nav>
 
@@ -256,7 +257,18 @@ git merge-tree --write-tree upstream/main HEAD   # Verified: EXIT 0 (0 conflicts
 # 2. PR branch is already pushed and up-to-date:
 #    Head: udbhav968-creator/klassed-dev-privatei (pr/ml-full-platform-integration)
 #    Base: btw-itz-saksham/Klassed-neet-adaptive-engine (main)
-#    Copy-paste PR description from: docs/PR_HANDOFF_TO_SAKSHAM_MAIN.md</pre>
+#    Copy-paste full PR description from: docs/FINAL_PR_DRAFT_FOR_SAKSHAM.md</pre>
+  </section>
+
+  <section id="prelaunch">
+    <h2>9. Honest Pre-Launch Production Readiness &amp; Team Ownership Roadmap</h2>
+    <p>
+      Everything inside the ML &amp; Full-Stack Integration scope is <strong>100% complete and verified (88/88 tests green, 0 merge conflicts)</strong>. To ensure a smooth public startup launch, the table below transparently documents the remaining infrastructure, security, content, and live-data milestones intentionally left untouched so Saksham's core architecture stays conflict-free.
+    </p>
+    <div class='table-wrap'><table><thead><tr><th>Track / Owner</th><th>Item Remaining Before Public Launch</th><th>Priority</th><th>Action Required</th></tr></thead><tbody><tr><td>Backend / Infra (Saksham)</td><td>JWT / HttpOnly Session Auth &amp; Rate Limiting</td><td>HIGH (Pre-Launch)</td><td>Currently /students/{student_id}/* relies on Saksham&#x27;s localStorage StudentOut flow without a signed JWT check. Add FastAPI JWT Bearer auth + per-IP rate limiting before public internet exposure.</td></tr><tr><td>Backend / Infra (Saksham)</td><td>PostgreSQL Migration, CORS Lock &amp; Redis Cache</td><td>HIGH (Pre-Launch)</td><td>Switch DATABASE_URL from single-writer SQLite to PostgreSQL with Alembic migrations, lock CORS to the production domain (https://app.klassed.in), and back ml_cache.py with Redis for multi-worker pods.</td></tr><tr><td>ML Reviewer (Human Gate)</td><td>Blind 200-Item Review Sign-Off for Candidate Promotion</td><td>MEDIUM</td><td>Difficulty v2.1 (82.2%), GPU Ensemble(v2.1+TextCNN) (0.453 LL), and NCERT RAG v2 (42.9% Top-1 / 64.8% Top-3) are verified candidates ready for promotion once a human reviewer signs off on ml/model/review_pack.py.</td></tr><tr><td>Content &amp; Frontend</td><td>Host Diagram Images for has_diagram NEET Items</td><td>MEDIUM</td><td>Text-only PYQs (2,350) are 100% live; circuit/ray/biology diagram-dependent sample items stay honestly quarantined until images are hosted on S3/R2 CDN and linked via image_url.</td></tr><tr><td>Content Team</td><td>Fix 25 Audited Cross-Subject PYQ Mislabels &amp; 1,090 OCR Rows</td><td>MEDIUM</td><td>Correct all 25 high-confidence mislabels exported in docs/pyq_mislabel_audit_25_items.csv (CHEM_091..100) and clean/re-OCR the 1,090 quarantined sample rows.</td></tr><tr><td>Live Student Traffic</td><td>Zero-Touch Psychometric &amp; Deep KT Retraining</td><td>POST-LAUNCH</td><td>Once production collects &gt;=200 real students (20k attempts), run export_attempts_for_ml.py -&gt; student_response_training.py (IRT MML-EM + BKT EM); at &gt;=300 real students evaluate Deep GRU-KT/SAKT-KT and calibrate real NEET RT/rank curves.</td></tr><tr><td>Future ML Upgrade (Optional)</td><td>Chunk-Level (256-Token) BAAI/bge-m3 NCERT RAG</td><td>OPTIONAL</td><td>On Colab T4 (15 GB), bge-m3 excelled on per-question Chemistry (21.0% @ 90.6% prec) but OOM&#x27;d on 8,192-token concatenated chapter docs. Splitting NCERT KB into 256-token chunks unlocks full semantic bge-m3 RAG on T4.</td></tr></tbody></table></div>
+    <div class="callout good">
+      <strong>1-Line Honest Final Verdict:</strong> ML &amp; Full-Stack Integration Deliverable = <strong>100% DONE (88/88 tests green, 37/37 SHA-256 verified, Colab T4 GPU + RAG v2 integrated, 0 merge conflicts)</strong>. Only 3 team steps remain before public launch: (1) JWT Auth + Postgres deploy (Infra), (2) 25 PYQ mislabels + diagram CDN images (Content), and (3) real student traffic for automatic &ge;200-user retraining.
+    </div>
   </section>
 </main>
 

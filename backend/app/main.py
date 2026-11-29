@@ -25,6 +25,7 @@ into your local main.py. Merge new sections in rather than overwriting
 wholesale if it has diverged — see the handover notes.
 """
 import datetime
+import os
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -51,10 +52,13 @@ from .adaptive_api import router as adaptive_router
 app = FastAPI(title="Klassed NEET Adaptive Engine")
 
 # Allow the Vite dev server (and any other local frontend origin) to call
-# this API from the browser. Tighten allow_origins before shipping to prod.
+# this API from the browser. In production, set CORS_ALLOW_ORIGINS to a
+# comma-separated allowlist (e.g. "https://app.klassed.in").
+_cors_env = [o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+    allow_origins=_cors_env,
+    allow_origin_regex=None if _cors_env else r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
