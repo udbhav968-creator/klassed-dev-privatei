@@ -100,6 +100,8 @@ def get_student(student_id: str, db: Session = Depends(get_db)):
 
 @app.post("/submit_attempt")
 def submit_attempt(attempt: schemas.AttemptIn, db: Session = Depends(get_db)):
+    if (attempt.selected_option or "").strip().lower() not in {"a", "b", "c", "d"}:
+        raise HTTPException(status_code=422, detail="Invalid answer option")
     question = db.query(Question).filter_by(question_id=attempt.question_id).first()
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -368,6 +370,10 @@ def submit_initial_assessment(
         question_id: _exam_response(question_id, answers_by_id.get(question_id))
         for question_id in assessment.question_ids or []
     }
+    for response in responses.values():
+        opt = response["selected_option"]
+        if opt is not None and opt not in {"a", "b", "c", "d"}:
+            raise HTTPException(status_code=422, detail="Invalid answer option")
     _, created = _reserve_exam_submission(db, ExamSubmission(
         submission_id=f"initial:{assessment.assessment_id}",
         student_id=student_id,

@@ -190,68 +190,71 @@ def test_concurrency_and_cached_latency_sla():
         })
         assert r_sub.status_code == 200, r_sub.text
 
-        # Warm cache once & verify sequential cached latency < 50ms
-        t_cold = time.perf_counter()
-        assert client.get("/students/S_LOAD/air_estimate").status_code == 200
-        cold_air_ms = (time.perf_counter() - t_cold) * 1000.0
-        assert client.get("/students/S_LOAD/ml_diagnostics").status_code == 200
+        try:
+            # Verify real test_sessions endpoint returns the submitted paper (no hardcoded empty array)
+            r_sess = client.get("/students/S_LOAD/test_sessions")
+            assert r_sess.status_code == 200, r_sess.text
+            sessions = r_sess.json()
+            assert len(sessions) == 1
+            assert sessions[0]["paper_number"] == 1
+            assert sessions[0]["total_questions"] == len(all_items)
+            assert sessions[0]["correct_count"] + sessions[0]["incorrect_count"] == len(all_items)
+            assert sessions[0]["status"] == "completed"
 
-        t_warm = time.perf_counter()
-        assert client.get("/students/S_LOAD/air_estimate").status_code == 200
-        warm_air_ms = (time.perf_counter() - t_warm) * 1000.0
-        assert warm_air_ms < 50.0, f"Warm cached /air_estimate exceeded 50ms SLA: {warm_air_ms:.1f}ms"
+            # Warm cache once & verify sequential cached latency < 50ms
+            t_cold = time.perf_counter()
+            assert client.get("/students/S_LOAD/air_estimate").status_code == 200
+            cold_air_ms = (time.perf_counter() - t_cold) * 1000.0
+            assert client.get("/students/S_LOAD/ml_diagnostics").status_code == 200
+            assert client.get("/students/S_LOAD/telemetry").status_code == 200
 
-        # Verify real test_sessions endpoint returns the submitted paper (no hardcoded empty array)
-        r_sess = client.get("/students/S_LOAD/test_sessions")
-        assert r_sess.status_code == 200, r_sess.text
-        sessions = r_sess.json()
-        assert len(sessions) == 1
-        assert sessions[0]["paper_number"] == 1
-        assert sessions[0]["total_questions"] == len(all_items)
-        assert sessions[0]["correct_count"] + sessions[0]["incorrect_count"] == len(all_items)
-        assert sessions[0]["status"] == "completed"
+            t_warm = time.perf_counter()
+            assert client.get("/students/S_LOAD/air_estimate").status_code == 200
+            warm_air_ms = (time.perf_counter() - t_warm) * 1000.0
+            assert warm_air_ms < 50.0, f"Warm cached /air_estimate exceeded 50ms SLA: {warm_air_ms:.1f}ms"
 
-        # Verify case-insensitive answer key on direct POST /submit_attempt
-        r_upper = client.post("/submit_attempt", json={
-            "student_id": "S_LOAD",
-            "question_id": all_items[0][0],
-            "paper_number": 2,
-            "selected_option": "A",
-            "time_taken_seconds": 30,
-        })
-        assert r_upper.status_code == 200 and r_upper.json()["is_correct"] is True
+            urls = [
+                "/students/S_LOAD/air_estimate",
+                "/students/S_LOAD/ml_diagnostics",
+                "/students/S_LOAD/telemetry",
+                "/students/S_LOAD/test_sessions",
+                "/mlops/live_calibration",
+                "/mlops/taxonomy_benchmark",
+            ] * 5
 
-        urls = [
-            "/students/S_LOAD/air_estimate",
-            "/students/S_LOAD/ml_diagnostics",
-            "/students/S_LOAD/telemetry",
-            "/students/S_LOAD/test_sessions",
-            "/mlops/live_calibration",
-            "/mlops/taxonomy_benchmark",
-        ] * 5
+            def _hit(u: str) -> tuple[int, float]:
+                t = time.perf_counter()
+                resp = client.get(u)
+                return resp.status_code, (time.perf_counter() - t) * 1000.0
 
-        def _hit(u: str) -> tuple[int, float]:
-            t = time.perf_counter()
-            resp = client.get(u)
-            return resp.status_code, (time.perf_counter() - t) * 1000.0
+            with ThreadPoolExecutor(max_workers=6) as pool:
+                results = list(pool.map(_hit, urls))
 
-        with ThreadPoolExecutor(max_workers=6) as pool:
-            results = list(pool.map(_hit, urls))
+            assert all(code == 200 for code, _ in results), f"Non-200 under concurrency: {results}"
+            latencies = sorted(ms for _, ms in results)
+            p95_ms = latencies[int(0.95 * len(latencies)) - 1]
+            stats = client.get("/mlops/cache_stats").json()
+            assert stats["hits"] >= 10
+            assert p95_ms < 500.0, f"Concurrent p95 latency SLA exceeded: {p95_ms:.1f}ms"
 
-        assert all(code == 200 for code, _ in results), f"Non-200 under concurrency: {results}"
-        latencies = sorted(ms for _, ms in results)
-        p95_ms = latencies[int(0.95 * len(latencies)) - 1]
-        stats = client.get("/mlops/cache_stats").json()
-        assert stats["hits"] >= 10
-        assert p95_ms < 500.0, f"Concurrent p95 latency SLA exceeded: {p95_ms:.1f}ms"
+            # Verify case-insensitive answer key on direct POST /submit_attempt
+            r_upper = client.post("/submit_attempt", json={
+                "student_id": "S_LOAD",
+                "question_id": all_items[0][0],
+                "paper_number": 2,
+                "selected_option": "A",
+                "time_taken_seconds": 30,
+            })
+            assert r_upper.status_code == 200 and r_upper.json()["is_correct"] is True
 
-        print(
-            f"[PASS] test_concurrency_and_cached_latency_sla "
-            f"(25 concurrent reqs, 0 errors, air cold={cold_air_ms:.1f}ms -> warm={warm_air_ms:.1f}ms, "
-            f"p95={p95_ms:.1f}ms, cache_hits={stats['hits']})"
-        )
-        main_app.dependency_overrides.clear()
-        engine.dispose()
+            print(
+                f"[PASS] test_concurrency_and_cached_latency_sla "
+                f"(30 concurrent reqs, 0 errors, air cold={cold_air_ms:.1f}ms -> warm={warm_air_ms:.1f}ms, "
+                f"p95={p95_ms:.1f}ms, cache_hits={stats['hits']})"
+            )
+        finally:
+            main_app.dependency_overrides.clear()
+            engine.dispose()
 
 
 def test_deep_hierarchical_taxonomy_benchmark_endpoint():
@@ -280,9 +283,78 @@ def test_deep_hierarchical_taxonomy_benchmark_endpoint():
     )
 
 
+def test_qa_adversarial_validation_and_all_skipped_lifecycle():
+    """QA regression: strict option validation (422), zero zombie rows, and all-skipped safety across all APIs."""
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        db_file = Path(tmp) / "qa_adv.db"
+        engine = create_engine(f"sqlite:///{db_file}", connect_args={"check_same_thread": False})
+        Session = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+        Base.metadata.create_all(bind=engine)
+        ml_cache.clear_cache()
+
+        def _override_db():
+            db = Session()
+            try:
+                yield db
+            finally:
+                db.close()
+
+        main_app.dependency_overrides[get_db] = _override_db
+        client = TestClient(main_app)
+
+        db = Session()
+        topics = [("Ray Optics", "Physics"), ("Solutions", "Chemistry"), ("Plant Kingdom", "Biology")]
+        for tid, subj in topics:
+            db.add(Topic(topic_id=tid, subject=subj, name=tid))
+        for i in range(45):
+            db.add(Question(question_id=f"P{i}", topic_id="Ray Optics", difficulty="medium", expected_time_seconds=60, text=f"Physics Q{i}", options=["A", "B", "C", "D"], correct_answer="a"))
+            db.add(Question(question_id=f"C{i}", topic_id="Solutions", difficulty="medium", expected_time_seconds=60, text=f"Chemistry Q{i}", options=["A", "B", "C", "D"], correct_answer="b"))
+        for i in range(90):
+            db.add(Question(question_id=f"B{i}", topic_id="Plant Kingdom", difficulty="medium", expected_time_seconds=60, text=f"Biology Q{i}", options=["A", "B", "C", "D"], correct_answer="c"))
+        db.commit()
+        db.close()
+
+        sid = client.post("/auth/signup", json={"name": "QA Skip", "email": "qaskip@klassed.ai", "password": "StrongPassword123!"}).json()["student_id"]
+        assert client.post(f"/students/{sid}/onboarding", json={"class_level": "12", "target_neet_year": 2027}).status_code == 200
+        ia = client.get(f"/students/{sid}/initial-assessment").json()
+        assert len(ia["questions"]) == 180
+
+        # Invalid option must be rejected with 422 and NOT complete the initial assessment
+        r_bad_ia = client.post(f"/students/{sid}/initial-assessment/submit", json={
+            "answers": [{"question_id": ia["questions"][0]["question_id"], "selected_option": "INVALID", "time_spent_ms": 5000}]
+        })
+        assert r_bad_ia.status_code == 422, r_bad_ia.text
+
+        # Invalid option on direct /submit_attempt must also return 422
+        r_bad_att = client.post("/submit_attempt", json={
+            "student_id": sid, "question_id": "P0", "paper_number": 1, "selected_option": "z", "time_taken_seconds": 10
+        })
+        assert r_bad_att.status_code == 422
+
+        # All-skipped initial assessment completes cleanly with 0% and every downstream endpoint returns 200
+        r_zero = client.post(f"/students/{sid}/initial-assessment/submit", json={"answers": []})
+        assert r_zero.status_code == 200 and r_zero.json()["score_percent"] == 0.0
+        for ep in (
+            f"/students/{sid}/air_estimate",
+            f"/students/{sid}/telemetry",
+            f"/students/{sid}/ml_diagnostics",
+            f"/students/{sid}/test_sessions",
+            f"/students/{sid}/analytics",
+            f"/students/{sid}/state",
+        ):
+            assert client.get(ep).status_code == 200, f"Failed on all-skipped student: {ep}"
+
+        print("[PASS] test_qa_adversarial_validation_and_all_skipped_lifecycle")
+        main_app.dependency_overrides.clear()
+        engine.dispose()
+
+
 if __name__ == "__main__":
     test_auth_security_and_onboarding_state_machine()
     test_live_hierarchical_classify_question_endpoint()
     test_deep_hierarchical_taxonomy_benchmark_endpoint()
     test_concurrency_and_cached_latency_sla()
-    print("\nALL 4 AUTH SECURITY, CLASSICAL & DEEP TAXONOMY, AND CONCURRENCY SLA TESTS PASSED!")
+    test_qa_adversarial_validation_and_all_skipped_lifecycle()
+    print("\nALL 5 AUTH SECURITY, CLASSICAL & DEEP TAXONOMY, QA ADVERSARIAL, AND CONCURRENCY SLA TESTS PASSED!")

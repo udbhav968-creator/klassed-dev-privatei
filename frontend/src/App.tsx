@@ -7,6 +7,7 @@ import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/Ini
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
 import { GuidePage } from "./features/guide/GuidePage";
+import { AnalyticsPage } from "./features/analytics/AnalyticsPage";
 import { SettingsPage } from "./features/settings/SettingsPage";
 import { TopicPicker } from "./features/ml/TopicPicker";
 import { loadSession, clearSession } from "./lib/session";
@@ -109,9 +110,13 @@ export default function App() {
 
   function handleSwitchAccount() {
     clearSession();
+    sessionStorage.removeItem(ASSESSMENT_INSTRUCTIONS_KEY);
+    setInstructionsStudentId(null);
     setStudent(null);
     setView("dashboard");
     setPaperRunId(0);
+    setPaperSource({ kind: "full" });
+    setTopicPickerOpen(false);
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
   }
@@ -248,11 +253,7 @@ export default function App() {
         </section>
       )}
       {view === "analytics" && (
-        <Dashboard
-          studentId={student.student_id}
-          onStartPaper={handleStartPaper}
-          onPracticeTopic={handleStartTopic}
-        />
+        <AnalyticsPage studentId={student.student_id} />
       )}
       {view === "guide" && (
         <GuidePage />

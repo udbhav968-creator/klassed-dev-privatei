@@ -371,7 +371,7 @@ export function ExamScreen({
     } finally {
       requestInFlight.current = false;
     }
-  }, [answers, finishVisit, initialAssessment, onExit, paperNumber, persistDraft, questions, studentId]);
+  }, [answers, finishVisit, initialAssessment, marked, onExit, paperNumber, persistDraft, questions, studentId, visited]);
 
   useEffect(() => {
     if (loadState !== "ready") return;
