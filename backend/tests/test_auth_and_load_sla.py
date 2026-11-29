@@ -337,17 +337,34 @@ def test_qa_adversarial_validation_and_all_skipped_lifecycle():
         ia = client.get(f"/students/{sid}/initial-assessment").json()
         assert len(ia["questions"]) == 180
 
-        # Invalid option must be rejected with 422 and NOT complete the initial assessment
+        # Invalid option, duplicate question_id, and negative time must be rejected with 422
         r_bad_ia = client.post(f"/students/{sid}/initial-assessment/submit", json={
             "answers": [{"question_id": ia["questions"][0]["question_id"], "selected_option": "INVALID", "time_spent_ms": 5000}]
         })
         assert r_bad_ia.status_code == 422, r_bad_ia.text
 
-        # Invalid option on direct /submit_attempt must also return 422
+        r_dup_ia = client.post(f"/students/{sid}/initial-assessment/submit", json={
+            "answers": [
+                {"question_id": ia["questions"][0]["question_id"], "selected_option": "A", "time_taken_seconds": 15},
+                {"question_id": ia["questions"][0]["question_id"], "selected_option": "B", "time_taken_seconds": 15},
+            ]
+        })
+        assert r_dup_ia.status_code == 422, r_dup_ia.text
+
+        r_neg_ia = client.post(f"/students/{sid}/initial-assessment/submit", json={
+            "answers": [{"question_id": ia["questions"][0]["question_id"], "selected_option": "A", "time_taken_seconds": -5}]
+        })
+        assert r_neg_ia.status_code == 422, r_neg_ia.text
+
+        # Invalid option or negative time on direct /submit_attempt must also return 422
         r_bad_att = client.post("/submit_attempt", json={
             "student_id": sid, "question_id": "P0", "paper_number": 1, "selected_option": "z", "time_taken_seconds": 10
         })
         assert r_bad_att.status_code == 422
+        r_neg_att = client.post("/submit_attempt", json={
+            "student_id": sid, "question_id": "P0", "paper_number": 1, "selected_option": "A", "time_taken_seconds": -20
+        })
+        assert r_neg_att.status_code == 422
 
         # All-skipped initial assessment completes cleanly with 0% and every downstream endpoint returns 200
         r_zero = client.post(f"/students/{sid}/initial-assessment/submit", json={"answers": []})

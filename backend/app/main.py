@@ -364,6 +364,13 @@ def submit_initial_assessment(
     if assessment.status == "completed":
         return _initial_assessment_response(assessment, db)
 
+    submitted_ids = [answer.question_id for answer in payload.answers]
+    if len(submitted_ids) != len(set(submitted_ids)):
+        raise HTTPException(
+            status_code=422,
+            detail="A question appears more than once in the submission",
+        )
+
     question_ids = set(assessment.question_ids or [])
     answers_by_id = {
         answer.question_id: answer
