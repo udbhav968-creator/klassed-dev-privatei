@@ -8,4 +8,5 @@ venv/
 data/raw_papers/*
 !data/raw_papers/.gitkeep
 backend/model/*.joblib
+backend/model/*.npz
 frontend/dist/

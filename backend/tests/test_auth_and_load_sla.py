@@ -233,8 +233,35 @@ def test_concurrency_and_cached_latency_sla():
         engine.dispose()
 
 
+def test_deep_hierarchical_taxonomy_benchmark_endpoint():
+    """Verify trained PyTorch HierarchicalNEETNet (Subject -> Chapter -> Subtopic) report & NumPy parity."""
+    client = TestClient(main_app)
+    r = client.get("/mlops/deep_taxonomy_benchmark")
+    assert r.status_code == 200, f"Expected 200 for /mlops/deep_taxonomy_benchmark: {r.status_code} {r.text}"
+    body = r.json()
+    s1 = body["stage1_subject_holdout"]
+    s2 = body["stage2_chapter_conditioned_on_subject"]
+    s3 = body["stage3_subtopic_conditioned_on_chapter"]
+    parity = body["numpy_serving_parity"]
+
+    assert s1["top1_accuracy"] >= 0.85, f"Stage 1 Subject accuracy too low: {s1}"
+    assert set(s2["by_subject"].keys()) == {"Biology", "Chemistry", "Physics"}
+    assert s2["overall_top1_accuracy"] >= 0.55, f"Stage 2 Chapter Top-1 too low: {s2}"
+    assert s2["overall_top3_accuracy"] >= 0.75, f"Stage 2 Chapter Top-3 too low: {s2}"
+    assert s3["heldout_questions_with_seen_subtopic"] > 100
+    assert s3["top3_accuracy"] >= 0.80, f"Stage 3 Subtopic Top-3 too low: {s3}"
+    assert parity["parity_passed"] is True, f"Torch vs NumPy parity failed: {parity}"
+    print(
+        f"[PASS] test_deep_hierarchical_taxonomy_benchmark_endpoint "
+        f"(Subj={s1['top1_accuracy']:.1%}, ChapTop1={s2['overall_top1_accuracy']:.1%}, "
+        f"ChapTop3={s2['overall_top3_accuracy']:.1%}, SubTop3={s3['top3_accuracy']:.1%}, "
+        f"parity={parity['max_abs_logit_diff_torch_vs_numpy']:.2e})"
+    )
+
+
 if __name__ == "__main__":
     test_auth_security_and_onboarding_state_machine()
     test_live_hierarchical_classify_question_endpoint()
+    test_deep_hierarchical_taxonomy_benchmark_endpoint()
     test_concurrency_and_cached_latency_sla()
-    print("\nALL 3 AUTH SECURITY, LIVE TAXONOMY & CONCURRENCY SLA TESTS PASSED!")
+    print("\nALL 4 AUTH SECURITY, CLASSICAL & DEEP TAXONOMY, AND CONCURRENCY SLA TESTS PASSED!")

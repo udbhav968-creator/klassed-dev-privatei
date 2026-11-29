@@ -591,6 +591,19 @@ def taxonomy_benchmark():
     return report
 
 
+@router.get("/mlops/deep_taxonomy_benchmark")
+def deep_taxonomy_benchmark():
+    from . import deep_hierarchical_taxonomy
+
+    report = deep_hierarchical_taxonomy.load_saved_deep_report()
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Deep hierarchical taxonomy report not found. Run `python -m app.deep_hierarchical_taxonomy` from backend/.",
+        )
+    return report
+
+
 @router.get("/mlops/model_provenance")
 def model_provenance():
     _, provenance, _ = _ml()
