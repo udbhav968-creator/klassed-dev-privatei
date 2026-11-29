@@ -206,7 +206,7 @@ def ml_suite_49_deep_gate_report_registry_and_provenance():
 
     rep = json.loads((DEEP_DIR / "deep_challengers_report.json").read_text(encoding="utf-8"))
     assert rep["no_challenger_is_promoted"] is True and rep["real_students"] == 0 and rep["real_student_attempts"] == 0
-    assert rep["dense_encoders"]["status"] == "NOT_MEASURED_IN_THIS_REPORT"
+    assert rep["dense_encoders"]["status"] in ("NOT_MEASURED_IN_THIS_REPORT", "MEASURED_ON_GPU")
     kt = rep["knowledge_tracing"]
     assert kt["gate"]["status"] == "WAITING_FOR_REAL_DATA" and "SIMULATED" in kt["data"]
     sanity = kt["sanity"]

@@ -732,6 +732,19 @@ def deep_taxonomy_benchmark():
     return report
 
 
+@router.get("/mlops/gpu_benchmarks")
+def gpu_benchmarks():
+    deep_dir = ML_ROOT / "model" / "deep"
+    bge_path = deep_dir / "bge_m3_chapter_benchmark.json"
+    dense_path = deep_dir / "dense_challengers_report.json"
+    if not bge_path.exists() and not dense_path.exists():
+        raise HTTPException(status_code=404, detail="GPU benchmark reports not found.")
+    return {
+        "bge_m3_hierarchical_benchmark": json.loads(bge_path.read_text(encoding="utf-8")) if bge_path.exists() else None,
+        "dense_encoders_report": json.loads(dense_path.read_text(encoding="utf-8")) if dense_path.exists() else None,
+    }
+
+
 @router.get("/mlops/model_provenance")
 def model_provenance():
     _, provenance, _ = _ml()

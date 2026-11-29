@@ -73,13 +73,13 @@
     },
     "model/deep/kt_gru_weights.npz": {
       "exists": true,
-      "size_bytes": 244665,
-      "sha256": "92ca9a8f8df179b19d561a523a77be725cc8f55113b6c0612751a8c46907681f"
+      "size_bytes": 244688,
+      "sha256": "51410cef134ac9f12033032f8ab1a6936e179f30c1a0a7512266d4c65f48806a"
     },
     "model/deep/deep_challengers_report.json": {
       "exists": true,
-      "size_bytes": 29516,
-      "sha256": "51cb10ea71ca81d910473ba2b58de32771907fc2be2817e84da277a8bf84771b"
+      "size_bytes": 29469,
+      "sha256": "cb86b595db4ae824800ec6c6cd8022897361fc2ae112cdff7f528376dc0e354a"
     }
   }
 }

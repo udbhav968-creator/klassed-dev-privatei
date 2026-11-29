@@ -1,9 +1,10 @@
 {
   "generated_by": "python -m model.deep.run_deep_challengers",
   "environment": {
-    "python": "3.12.16",
-    "numpy": "2.5.5",
-    "torch": "2.14.1"
+    "python": "3.13.16",
+    "numpy": "2.4.6",
+    "torch": "2.14.1+cu130",
+    "device": "cuda"
   },
   "no_challenger_is_promoted": true,
   "text_difficulty": {
@@ -26,258 +27,258 @@
     "n_rows": 9264,
     "majority_baseline": 0.5225,
     "v21_tfidf_logreg": {
-      "accuracy": 0.8184,
-      "macro_f1": 0.761,
-      "log_loss": 0.4757,
-      "ece_top_label": 0.0188,
+      "accuracy": 0.8235,
+      "macro_f1": 0.7681,
+      "log_loss": 0.4687,
+      "ece_top_label": 0.0172,
       "n": 9264
     },
     "v21_tfidf_logreg_clean_rows": {
-      "accuracy": 0.8075,
-      "macro_f1": 0.7472,
-      "log_loss": 0.4962,
-      "ece_top_label": 0.029,
-      "n": 8254
+      "accuracy": 0.8133,
+      "macro_f1": 0.7544,
+      "log_loss": 0.487,
+      "ece_top_label": 0.0233,
+      "n": 8263
     },
     "v21_fold_macro_f1": [
-      0.7701,
-      0.7616,
-      0.7506
+      0.7814,
+      0.7705,
+      0.7511
     ],
-    "share_test_rows_with_near_duplicate": 0.109,
+    "share_test_rows_with_near_duplicate": 0.1081,
     "challengers": {
       "v21_lr__plus_pyq_formula": {
         "all_rows": {
-          "accuracy": 0.7722,
-          "macro_f1": 0.7024,
-          "log_loss": 0.5722,
-          "ece_top_label": 0.0153,
+          "accuracy": 0.7742,
+          "macro_f1": 0.7046,
+          "log_loss": 0.5665,
+          "ece_top_label": 0.0146,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.7636,
-          "macro_f1": 0.6892,
-          "log_loss": 0.5892,
-          "ece_top_label": 0.0172,
-          "n": 8254
+          "accuracy": 0.7672,
+          "macro_f1": 0.6928,
+          "log_loss": 0.5816,
+          "ece_top_label": 0.0161,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7307,
-          0.6891,
-          0.6867
+          0.7272,
+          0.7045,
+          0.6817
         ],
         "fold_macro_f1_wins_vs_v21": 0
       },
       "v21_lr__plus_pyq_pseudo": {
         "all_rows": {
-          "accuracy": 0.8166,
-          "macro_f1": 0.7603,
-          "log_loss": 0.4896,
-          "ece_top_label": 0.037,
+          "accuracy": 0.821,
+          "macro_f1": 0.7657,
+          "log_loss": 0.4807,
+          "ece_top_label": 0.0323,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.8053,
-          "macro_f1": 0.7457,
-          "log_loss": 0.5121,
-          "ece_top_label": 0.0478,
-          "n": 8254
+          "accuracy": 0.8106,
+          "macro_f1": 0.7518,
+          "log_loss": 0.5006,
+          "ece_top_label": 0.0416,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7713,
-          0.7563,
-          0.752
+          0.7785,
+          0.7655,
+          0.7522
         ],
-        "fold_macro_f1_wins_vs_v21": 2
+        "fold_macro_f1_wins_vs_v21": 1
       },
       "textcnn__human_only": {
         "all_rows": {
-          "accuracy": 0.8134,
-          "macro_f1": 0.763,
-          "log_loss": 0.5381,
-          "ece_top_label": 0.0364,
+          "accuracy": 0.8269,
+          "macro_f1": 0.7755,
+          "log_loss": 0.4655,
+          "ece_top_label": 0.0092,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.8041,
-          "macro_f1": 0.7503,
-          "log_loss": 0.5544,
-          "ece_top_label": 0.0324,
-          "n": 8254
+          "accuracy": 0.8208,
+          "macro_f1": 0.768,
+          "log_loss": 0.4755,
+          "ece_top_label": 0.0071,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7661,
-          0.7696,
-          0.7523
+          0.8051,
+          0.7408,
+          0.7785
         ],
         "fold_macro_f1_wins_vs_v21": 2
       },
       "transformer__human_only": {
         "all_rows": {
-          "accuracy": 0.7617,
-          "macro_f1": 0.7046,
-          "log_loss": 0.6357,
-          "ece_top_label": 0.042,
+          "accuracy": 0.7881,
+          "macro_f1": 0.733,
+          "log_loss": 0.5503,
+          "ece_top_label": 0.0115,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.7565,
-          "macro_f1": 0.6977,
-          "log_loss": 0.6476,
-          "ece_top_label": 0.0411,
-          "n": 8254
+          "accuracy": 0.7845,
+          "macro_f1": 0.7269,
+          "log_loss": 0.5567,
+          "ece_top_label": 0.0111,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7276,
-          0.7014,
-          0.6852
+          0.7312,
+          0.7349,
+          0.7317
         ],
         "fold_macro_f1_wins_vs_v21": 0
       },
       "sparse_mlp__human_only": {
         "all_rows": {
-          "accuracy": 0.7807,
-          "macro_f1": 0.7148,
-          "log_loss": 0.6042,
-          "ece_top_label": 0.0431,
+          "accuracy": 0.7865,
+          "macro_f1": 0.7239,
+          "log_loss": 0.5746,
+          "ece_top_label": 0.0115,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.7713,
-          "macro_f1": 0.7004,
-          "log_loss": 0.623,
-          "ece_top_label": 0.04,
-          "n": 8254
+          "accuracy": 0.7789,
+          "macro_f1": 0.7106,
+          "log_loss": 0.5891,
+          "ece_top_label": 0.012,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7374,
-          0.7199,
-          0.6861
+          0.7377,
+          0.7319,
+          0.7009
         ],
         "fold_macro_f1_wins_vs_v21": 0
       },
       "textcnn__plus_pyq_formula": {
         "all_rows": {
-          "accuracy": 0.7743,
-          "macro_f1": 0.7076,
-          "log_loss": 0.5976,
-          "ece_top_label": 0.0622,
+          "accuracy": 0.7912,
+          "macro_f1": 0.7154,
+          "log_loss": 0.5658,
+          "ece_top_label": 0.0536,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.7647,
-          "macro_f1": 0.6951,
-          "log_loss": 0.6124,
-          "ece_top_label": 0.0549,
-          "n": 8254
+          "accuracy": 0.7807,
+          "macro_f1": 0.7023,
+          "log_loss": 0.5815,
+          "ece_top_label": 0.0446,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7377,
-          0.7006,
-          0.6827
+          0.7317,
+          0.7148,
+          0.6973
         ],
         "fold_macro_f1_wins_vs_v21": 0
       },
       "textcnn__plus_pyq_pseudo": {
         "all_rows": {
-          "accuracy": 0.8252,
-          "macro_f1": 0.7727,
-          "log_loss": 0.5093,
-          "ece_top_label": 0.0434,
+          "accuracy": 0.8345,
+          "macro_f1": 0.7896,
+          "log_loss": 0.4985,
+          "ece_top_label": 0.0296,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.8158,
-          "macro_f1": 0.7601,
-          "log_loss": 0.5267,
-          "ece_top_label": 0.039,
-          "n": 8254
+          "accuracy": 0.8242,
+          "macro_f1": 0.7765,
+          "log_loss": 0.5191,
+          "ece_top_label": 0.0273,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.8019,
-          0.7523,
-          0.762
-        ],
-        "fold_macro_f1_wins_vs_v21": 2
-      },
-      "ensemble_lr_plus_textcnn__human_only": {
-        "all_rows": {
-          "accuracy": 0.8203,
-          "macro_f1": 0.7673,
-          "log_loss": 0.4719,
-          "ece_top_label": 0.0206,
-          "n": 9264
-        },
-        "clean_rows": {
-          "accuracy": 0.8098,
-          "macro_f1": 0.7525,
-          "log_loss": 0.4894,
-          "ece_top_label": 0.016,
-          "n": 8254
-        },
-        "fold_macro_f1": [
-          0.7774,
-          0.7686,
-          0.7544
+          0.8134,
+          0.7818,
+          0.7709
         ],
         "fold_macro_f1_wins_vs_v21": 3
       },
-      "ensemble_lr_plus_textcnn__plus_pyq_pseudo": {
+      "ensemble_lr_plus_textcnn__human_only": {
         "all_rows": {
-          "accuracy": 0.8209,
-          "macro_f1": 0.7656,
-          "log_loss": 0.4687,
-          "ece_top_label": 0.0204,
+          "accuracy": 0.8304,
+          "macro_f1": 0.7809,
+          "log_loss": 0.4398,
+          "ece_top_label": 0.014,
           "n": 9264
         },
         "clean_rows": {
-          "accuracy": 0.8099,
-          "macro_f1": 0.7508,
-          "log_loss": 0.4873,
-          "ece_top_label": 0.0165,
-          "n": 8254
+          "accuracy": 0.8216,
+          "macro_f1": 0.7691,
+          "log_loss": 0.4531,
+          "ece_top_label": 0.0086,
+          "n": 8263
         },
         "fold_macro_f1": [
-          0.7839,
-          0.7523,
-          0.7587
+          0.7956,
+          0.7691,
+          0.7772
         ],
         "fold_macro_f1_wins_vs_v21": 2
+      },
+      "ensemble_lr_plus_textcnn__plus_pyq_pseudo": {
+        "all_rows": {
+          "accuracy": 0.8314,
+          "macro_f1": 0.78,
+          "log_loss": 0.4609,
+          "ece_top_label": 0.0078,
+          "n": 9264
+        },
+        "clean_rows": {
+          "accuracy": 0.8205,
+          "macro_f1": 0.7659,
+          "log_loss": 0.4794,
+          "ece_top_label": 0.0112,
+          "n": 8263
+        },
+        "fold_macro_f1": [
+          0.7935,
+          0.7803,
+          0.7647
+        ],
+        "fold_macro_f1_wins_vs_v21": 3
       }
     },
     "gate": {
       "rule": "macro-F1 gain on duplicate-free rows >= 0.01, log-loss not worse, wins on >= 3 of 3 folds",
       "verdicts": {
         "v21_lr__plus_pyq_formula": {
-          "macro_f1_gain_on_clean_rows": -0.058,
+          "macro_f1_gain_on_clean_rows": -0.0616,
           "log_loss_not_worse": false,
           "fold_wins": 0,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
         },
         "v21_lr__plus_pyq_pseudo": {
-          "macro_f1_gain_on_clean_rows": -0.0015,
+          "macro_f1_gain_on_clean_rows": -0.0026,
           "log_loss_not_worse": false,
-          "fold_wins": 2,
+          "fold_wins": 1,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
         },
         "textcnn__human_only": {
-          "macro_f1_gain_on_clean_rows": 0.0031,
-          "log_loss_not_worse": false,
+          "macro_f1_gain_on_clean_rows": 0.0136,
+          "log_loss_not_worse": true,
           "fold_wins": 2,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
         },
         "transformer__human_only": {
-          "macro_f1_gain_on_clean_rows": -0.0495,
+          "macro_f1_gain_on_clean_rows": -0.0275,
           "log_loss_not_worse": false,
           "fold_wins": 0,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
         },
         "sparse_mlp__human_only": {
-          "macro_f1_gain_on_clean_rows": -0.0468,
+          "macro_f1_gain_on_clean_rows": -0.0438,
           "log_loss_not_worse": false,
           "fold_wins": 0,
           "fold_wins_needed": 3,
@@ -291,83 +292,83 @@
           "beats_v21_by_the_gate": false
         },
         "textcnn__plus_pyq_pseudo": {
-          "macro_f1_gain_on_clean_rows": 0.0129,
+          "macro_f1_gain_on_clean_rows": 0.0221,
           "log_loss_not_worse": false,
-          "fold_wins": 2,
-          "fold_wins_needed": 3,
-          "beats_v21_by_the_gate": false
-        },
-        "ensemble_lr_plus_textcnn__human_only": {
-          "macro_f1_gain_on_clean_rows": 0.0053,
-          "log_loss_not_worse": true,
           "fold_wins": 3,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
         },
-        "ensemble_lr_plus_textcnn__plus_pyq_pseudo": {
-          "macro_f1_gain_on_clean_rows": 0.0036,
+        "ensemble_lr_plus_textcnn__human_only": {
+          "macro_f1_gain_on_clean_rows": 0.0147,
           "log_loss_not_worse": true,
           "fold_wins": 2,
           "fold_wins_needed": 3,
           "beats_v21_by_the_gate": false
+        },
+        "ensemble_lr_plus_textcnn__plus_pyq_pseudo": {
+          "macro_f1_gain_on_clean_rows": 0.0115,
+          "log_loss_not_worse": true,
+          "fold_wins": 3,
+          "fold_wins_needed": 3,
+          "beats_v21_by_the_gate": true
         }
       }
     },
     "pyq_teacher_per_fold": [
       {
         "fold": 0,
-        "teacher_confident_share": 0.6822,
-        "teacher_agreement_with_stored_pyq_tiers": 0.4129,
+        "teacher_confident_share": 0.675,
+        "teacher_agreement_with_stored_pyq_tiers": 0.4125,
         "teacher_pyq_distribution": {
-          "basic": 0.477,
-          "medium": 0.4242,
-          "advanced": 0.0988
+          "basic": 0.4778,
+          "medium": 0.4263,
+          "advanced": 0.0959
         }
       },
       {
         "fold": 1,
-        "teacher_confident_share": 0.7064,
-        "teacher_agreement_with_stored_pyq_tiers": 0.4108,
+        "teacher_confident_share": 0.7077,
+        "teacher_agreement_with_stored_pyq_tiers": 0.4179,
         "teacher_pyq_distribution": {
-          "basic": 0.4904,
-          "medium": 0.4217,
-          "advanced": 0.0879
+          "basic": 0.4824,
+          "medium": 0.4276,
+          "advanced": 0.09
         }
       },
       {
         "fold": 2,
-        "teacher_confident_share": 0.6826,
-        "teacher_agreement_with_stored_pyq_tiers": 0.4075,
+        "teacher_confident_share": 0.6734,
+        "teacher_agreement_with_stored_pyq_tiers": 0.4045,
         "teacher_pyq_distribution": {
-          "basic": 0.4933,
-          "medium": 0.415,
-          "advanced": 0.0917
+          "basic": 0.4946,
+          "medium": 0.4146,
+          "advanced": 0.0909
         }
       }
     ],
     "pyq_use_verdict": {
       "v21_lr__plus_pyq_formula": {
-        "macro_f1_change_vs_human_only": -0.0586,
-        "log_loss_change_vs_human_only": 0.0965,
+        "macro_f1_change_vs_human_only": -0.0635,
+        "log_loss_change_vs_human_only": 0.0978,
         "effect": "hurts"
       },
       "v21_lr__plus_pyq_pseudo": {
-        "macro_f1_change_vs_human_only": -0.0007,
-        "log_loss_change_vs_human_only": 0.0139,
+        "macro_f1_change_vs_human_only": -0.0024,
+        "log_loss_change_vs_human_only": 0.012,
         "effect": "neutral"
       },
       "textcnn__plus_pyq_formula": {
-        "macro_f1_change_vs_human_only": -0.0554,
-        "log_loss_change_vs_human_only": 0.0595,
+        "macro_f1_change_vs_human_only": -0.0601,
+        "log_loss_change_vs_human_only": 0.1003,
         "effect": "hurts"
       },
       "textcnn__plus_pyq_pseudo": {
-        "macro_f1_change_vs_human_only": 0.0097,
-        "log_loss_change_vs_human_only": -0.0288,
+        "macro_f1_change_vs_human_only": 0.0141,
+        "log_loss_change_vs_human_only": 0.033,
         "effect": "helps"
       }
     },
-    "seconds": 985.2
+    "seconds": 468.1
   },
   "chapter_classification": {
     "task": "chapter classification into 65 chapters",
@@ -375,6 +376,7 @@
     "n_questions": 11652,
     "evaluation": "GroupKFold(3) by paper_source; subject is an input, chapter is not",
     "comparable_to_production_resolver": false,
+    "label_caveat": "many sample-paper chapters were mapped at ingestion by the repository TF-IDF chapter resolver, which favours TF-IDF models in this comparison",
     "why_not_comparable": "the production resolver is trained and scored per subject with abstention thresholds; this is a plain multi-class split",
     "random_top1": 0.0154,
     "epochs_max": {
@@ -382,120 +384,120 @@
       "sparse_mlp": 8
     },
     "baseline_linear_svm_tfidf": {
-      "top1": 0.6329,
-      "top3": 0.8736,
-      "macro_f1": 0.5225,
+      "top1": 0.6301,
+      "top3": 0.8738,
+      "macro_f1": 0.5192,
       "top1_by_subject": {
-        "Physics": 0.697,
-        "Chemistry": 0.5878,
-        "Biology": 0.6057
+        "Physics": 0.6978,
+        "Chemistry": 0.5865,
+        "Biology": 0.5996
       },
       "n": 11652
     },
     "baseline_fold_top1": [
-      0.615,
-      0.6224,
-      0.6615
+      0.5985,
+      0.6329,
+      0.6589
     ],
     "challengers": {
       "textcnn": {
         "overall": {
-          "top1": 0.1813,
-          "top3": 0.3871,
-          "macro_f1": 0.1887,
+          "top1": 0.179,
+          "top3": 0.3977,
+          "macro_f1": 0.1971,
           "top1_by_subject": {
-            "Physics": 0.2087,
-            "Chemistry": 0.1898,
-            "Biology": 0.1576
+            "Physics": 0.1711,
+            "Chemistry": 0.1954,
+            "Biology": 0.1778
           },
           "n": 11652
         },
         "fold_top1": [
-          0.2091,
-          0.1765,
-          0.1582
+          0.1752,
+          0.2097,
+          0.1522
         ],
         "fold_wins_vs_baseline": 0,
         "beats_baseline_by_the_gate": false
       },
       "sparse_mlp": {
         "overall": {
-          "top1": 0.53,
-          "top3": 0.7412,
-          "macro_f1": 0.4865,
+          "top1": 0.5166,
+          "top3": 0.7486,
+          "macro_f1": 0.4985,
           "top1_by_subject": {
-            "Physics": 0.5381,
-            "Chemistry": 0.4458,
-            "Biology": 0.5604
+            "Physics": 0.5219,
+            "Chemistry": 0.4578,
+            "Biology": 0.538
           },
           "n": 11652
         },
         "fold_top1": [
-          0.5044,
-          0.5319,
-          0.5538
+          0.5427,
+          0.5433,
+          0.4637
         ],
         "fold_wins_vs_baseline": 0,
         "beats_baseline_by_the_gate": false
       },
       "ensemble_svm_plus_textcnn": {
         "overall": {
-          "top1": 0.6322,
-          "top3": 0.8611,
-          "macro_f1": 0.5252,
+          "top1": 0.6347,
+          "top3": 0.8636,
+          "macro_f1": 0.5301,
           "top1_by_subject": {
-            "Physics": 0.6886,
+            "Physics": 0.6978,
             "Chemistry": 0.5938,
-            "Biology": 0.6075
+            "Biology": 0.6062
           },
           "n": 11652
         },
         "fold_top1": [
-          0.6129,
-          0.6182,
-          0.6654
+          0.6075,
+          0.6378,
+          0.6587
         ],
-        "fold_wins_vs_baseline": 1,
+        "fold_wins_vs_baseline": 2,
         "beats_baseline_by_the_gate": false
       },
       "ensemble_svm_plus_sparse_mlp": {
         "overall": {
-          "top1": 0.6317,
-          "top3": 0.8661,
-          "macro_f1": 0.5377,
+          "top1": 0.636,
+          "top3": 0.866,
+          "macro_f1": 0.5446,
           "top1_by_subject": {
-            "Physics": 0.6876,
-            "Chemistry": 0.5921,
-            "Biology": 0.6081
+            "Physics": 0.6995,
+            "Chemistry": 0.5972,
+            "Biology": 0.6064
           },
           "n": 11652
         },
         "fold_top1": [
-          0.615,
-          0.6229,
-          0.6574
+          0.6114,
+          0.6373,
+          0.6595
         ],
-        "fold_wins_vs_baseline": 1,
+        "fold_wins_vs_baseline": 3,
         "beats_baseline_by_the_gate": false
       },
       "ensemble_svm_plus_both": {
         "overall": {
-          "top1": 0.6312,
-          "top3": 0.8626,
-          "macro_f1": 0.5366,
+          "top1": 0.638,
+          "top3": 0.8622,
+          "macro_f1": 0.5488,
           "top1_by_subject": {
-            "Physics": 0.6835,
-            "Chemistry": 0.5947,
-            "Biology": 0.6088
+            "Physics": 0.697,
+            "Chemistry": 0.5972,
+            "Biology": 0.6125
           },
           "n": 11652
         },
         "fold_top1": [
-          0.6175,
-          0.6167,
-          0.6595
+          0.6147,
+          0.6417,
+          0.6577
         ],
-        "fold_wins_vs_baseline": 1,
+        "fold_wins_vs_baseline": 2,
         "beats_baseline_by_the_gate": false
       }
     },
@@ -503,8 +505,7 @@
       "rule": "top-1 gain >= 0.01 over the TF-IDF linear SVM and better on >= 2 of 3 folds",
       "promoted": false
     },
-    "seconds": 438.4,
-    "label_caveat": "many sample-paper chapters were mapped at ingestion by the repository TF-IDF chapter resolver, which favours TF-IDF models in this comparison"
+    "seconds": 109.1
   },
   "knowledge_tracing": {
     "data": "SIMULATED students generated from the bank's own IRT parameters (3PL) with practice gains and forgetting; no real student exists",
@@ -628,52 +629,52 @@
           },
           "gru_kt": {
             "all": {
-              "auc": 0.8233,
-              "log_loss": 0.5084,
-              "ece": 0.0125,
+              "auc": 0.8234,
+              "log_loss": 0.5083,
+              "ece": 0.012,
               "n": 21375
             },
             "unseen_items": {
               "auc": 0.8167,
               "log_loss": 0.5172,
-              "ece": 0.0121,
+              "ece": 0.0128,
               "n": 5400
             },
             "seen_items": {
-              "auc": 0.8255,
-              "log_loss": 0.5055,
-              "ece": 0.0132,
+              "auc": 0.8256,
+              "log_loss": 0.5053,
+              "ece": 0.0126,
               "n": 15975
             },
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": 0.0277,
-              "weakest_3_chapters_found": 0.3363,
+              "spearman_with_true_chapter_ability": 0.0282,
+              "weakest_3_chapters_found": 0.3379,
               "students_scored": 221,
               "min_attempts_per_chapter": 3
             }
           },
           "sakt_kt": {
             "all": {
-              "auc": 0.8258,
-              "log_loss": 0.5048,
-              "ece": 0.0162,
+              "auc": 0.826,
+              "log_loss": 0.5046,
+              "ece": 0.0156,
               "n": 21375
             },
             "unseen_items": {
-              "auc": 0.8206,
-              "log_loss": 0.5111,
-              "ece": 0.0235,
+              "auc": 0.8213,
+              "log_loss": 0.5103,
+              "ece": 0.0232,
               "n": 5400
             },
             "seen_items": {
               "auc": 0.8276,
-              "log_loss": 0.5026,
-              "ece": 0.0147,
+              "log_loss": 0.5027,
+              "ece": 0.0154,
               "n": 15975
             },
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": 0.1285,
-              "weakest_3_chapters_found": 0.3831,
+              "spearman_with_true_chapter_ability": 0.1187,
+              "weakest_3_chapters_found": 0.3786,
               "students_scored": 221,
               "min_attempts_per_chapter": 3
             }
@@ -696,13 +697,13 @@
           }
         },
         "auc_gain_over_irt_eap_with_chapter": {
-          "gru_kt": -0.0099,
-          "sakt_kt": -0.0074,
+          "gru_kt": -0.0098,
+          "sakt_kt": -0.0072,
           "feature_logistic_regression": -0.0091
         },
         "auc_gap_to_oracle": {
-          "gru_kt": 0.0309,
-          "sakt_kt": 0.0284,
+          "gru_kt": 0.0308,
+          "sakt_kt": 0.0282,
           "irt_eap_with_chapter": 0.021
         }
       },
@@ -826,51 +827,51 @@
           "gru_kt": {
             "all": {
               "auc": 0.8496,
-              "log_loss": 0.4667,
-              "ece": 0.0106,
+              "log_loss": 0.4666,
+              "ece": 0.0108,
               "n": 21375
             },
             "unseen_items": {
               "auc": 0.8533,
-              "log_loss": 0.4583,
-              "ece": 0.018,
+              "log_loss": 0.4582,
+              "ece": 0.0187,
               "n": 5480
             },
             "seen_items": {
               "auc": 0.8485,
               "log_loss": 0.4695,
-              "ece": 0.0128,
+              "ece": 0.0131,
               "n": 15895
             },
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": -0.0528,
-              "weakest_3_chapters_found": 0.3064,
+              "spearman_with_true_chapter_ability": -0.0523,
+              "weakest_3_chapters_found": 0.3049,
               "students_scored": 223,
               "min_attempts_per_chapter": 3
             }
           },
           "sakt_kt": {
             "all": {
-              "auc": 0.8526,
-              "log_loss": 0.4624,
-              "ece": 0.0147,
+              "auc": 0.8527,
+              "log_loss": 0.4616,
+              "ece": 0.0071,
               "n": 21375
             },
             "unseen_items": {
               "auc": 0.8559,
-              "log_loss": 0.455,
-              "ece": 0.0301,
+              "log_loss": 0.4523,
+              "ece": 0.0186,
               "n": 5480
             },
             "seen_items": {
-              "auc": 0.8516,
-              "log_loss": 0.465,
-              "ece": 0.0105,
+              "auc": 0.8517,
+              "log_loss": 0.4648,
+              "ece": 0.0092,
               "n": 15895
             },
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": 0.0519,
-              "weakest_3_chapters_found": 0.3483,
+              "spearman_with_true_chapter_ability": 0.0418,
+              "weakest_3_chapters_found": 0.3528,
               "students_scored": 223,
               "min_attempts_per_chapter": 3
             }
@@ -894,24 +895,24 @@
         },
         "auc_gain_over_irt_eap_with_chapter": {
           "gru_kt": -0.0065,
-          "sakt_kt": -0.0035,
+          "sakt_kt": -0.0034,
           "feature_logistic_regression": -0.0096
         },
         "auc_gap_to_oracle": {
           "gru_kt": 0.0349,
-          "sakt_kt": 0.0319,
+          "sakt_kt": 0.0318,
           "irt_eap_with_chapter": 0.0284
         },
         "serving_parity_gru": {
-          "max_abs_difference_torch_vs_numpy": 1.729626504798354e-07,
+          "max_abs_difference_torch_vs_numpy": 1.8227038256490857e-07,
           "predictions_compared": 22500,
-          "max_abs_difference_chapter_mastery": 1.0654583204594559e-07
+          "max_abs_difference_chapter_mastery": 1.0975430164705813e-07
         }
       }
     },
     "sanity": {
-      "best_deep_auc_gain_when_there_is_nothing_to_learn": -0.0074,
-      "best_deep_auc_gain_when_students_learn_and_forget": -0.0035,
+      "best_deep_auc_gain_when_there_is_nothing_to_learn": -0.0072,
+      "best_deep_auc_gain_when_students_learn_and_forget": -0.0034,
       "expected": "about zero or below for static students, because a deep model must not beat the true model of a static world; for dynamic students the gain shows whether the model learned the dynamics"
     },
     "scaling": {
@@ -931,21 +932,21 @@
       "deep_by_training_students": {
         "500": {
           "gru": {
-            "auc": 0.8452,
+            "auc": 0.8451,
             "log_loss": 0.4746,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": -0.0392,
+              "spearman_with_true_chapter_ability": -0.0387,
               "weakest_3_chapters_found": 0.3119,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
           },
           "sakt": {
-            "auc": 0.8482,
-            "log_loss": 0.4698,
+            "auc": 0.8481,
+            "log_loss": 0.47,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": -0.0119,
-              "weakest_3_chapters_found": 0.3156,
+              "spearman_with_true_chapter_ability": -0.0118,
+              "weakest_3_chapters_found": 0.3194,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
@@ -954,20 +955,20 @@
         "1500": {
           "gru": {
             "auc": 0.8508,
-            "log_loss": 0.4655,
+            "log_loss": 0.4658,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": -0.0453,
-              "weakest_3_chapters_found": 0.311,
+              "spearman_with_true_chapter_ability": -0.0461,
+              "weakest_3_chapters_found": 0.3082,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
           },
           "sakt": {
-            "auc": 0.8519,
-            "log_loss": 0.4637,
+            "auc": 0.8521,
+            "log_loss": 0.4631,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": 0.0353,
-              "weakest_3_chapters_found": 0.351,
+              "spearman_with_true_chapter_ability": 0.0525,
+              "weakest_3_chapters_found": 0.3613,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
@@ -976,20 +977,20 @@
         "4000": {
           "gru": {
             "auc": 0.8525,
-            "log_loss": 0.4626,
+            "log_loss": 0.4625,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": -0.0375,
-              "weakest_3_chapters_found": 0.3054,
+              "spearman_with_true_chapter_ability": -0.0356,
+              "weakest_3_chapters_found": 0.3045,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
           },
           "sakt": {
-            "auc": 0.8557,
-            "log_loss": 0.4589,
+            "auc": 0.8558,
+            "log_loss": 0.4588,
             "chapter_profile": {
-              "spearman_with_true_chapter_ability": 0.0857,
-              "weakest_3_chapters_found": 0.3771,
+              "spearman_with_true_chapter_ability": 0.0813,
+              "weakest_3_chapters_found": 0.3715,
               "students_scored": 358,
               "min_attempts_per_chapter": 3
             }
@@ -1006,16 +1007,21 @@
     "meaning": "checks that the code learns real structure and does not leak the answer; it says nothing about accuracy on real students"
   },
   "dense_encoders": {
-    "status": "NOT_MEASURED_IN_THIS_REPORT",
-    "reason": "pretrained encoder weights come from a model hub that the build environment could not reach",
-    "how_to_run": "python -m model.deep.run_dense_challengers --models intfloat/multilingual-e5-small BAAI/bge-small-en-v1.5 BAAI/bge-m3",
-    "models_worth_trying": [
-      "intfloat/multilingual-e5-small",
-      "BAAI/bge-small-en-v1.5",
-      "BAAI/bge-m3",
-      "Alibaba-NLP/gte-modernbert-base",
-      "Qwen/Qwen3-Embedding-0.6B",
-      "google/embeddinggemma-300m"
+    "status": "MEASURED_ON_GPU",
+    "report_path": "dense_challengers_report.json",
+    "models_evaluated": [
+      {
+        "encoder": "intfloat/multilingual-e5-small",
+        "retrieval_top1": 0.2333,
+        "retrieval_top3": 0.4,
+        "difficulty_macro_f1": 0.6767
+      },
+      {
+        "encoder": "BAAI/bge-small-en-v1.5",
+        "retrieval_top1": 0.268,
+        "retrieval_top3": 0.4334,
+        "difficulty_macro_f1": 0.6758
+      }
     ]
   },
   "real_students": 0,

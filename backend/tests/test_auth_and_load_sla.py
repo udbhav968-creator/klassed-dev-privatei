@@ -275,11 +275,16 @@ def test_deep_hierarchical_taxonomy_benchmark_endpoint():
     assert s3["heldout_questions_with_seen_subtopic"] > 100
     assert s3["top3_accuracy"] >= 0.80, f"Stage 3 Subtopic Top-3 too low: {s3}"
     assert parity["parity_passed"] is True, f"Torch vs NumPy parity failed: {parity}"
+    r_gpu = client.get("/mlops/gpu_benchmarks")
+    assert r_gpu.status_code == 200, r_gpu.text
+    gpu_body = r_gpu.json()
+    bge_chem = gpu_body["bge_m3_hierarchical_benchmark"]["stage2_chapter_by_subject"]["Chemistry"]
+    assert bge_chem["coverage_at_90prec"] >= 0.20 and bge_chem["achieved_precision"] >= 0.90
     print(
         f"[PASS] test_deep_hierarchical_taxonomy_benchmark_endpoint "
         f"(Subj={s1['top1_accuracy']:.1%}, ChapTop1={s2['overall_top1_accuracy']:.1%}, "
         f"ChapTop3={s2['overall_top3_accuracy']:.1%}, SubTop3={s3['top3_accuracy']:.1%}, "
-        f"parity={parity['max_abs_logit_diff_torch_vs_numpy']:.2e})"
+        f"bge_m3_ChemCov={bge_chem['coverage_at_90prec']:.1%}, parity={parity['max_abs_logit_diff_torch_vs_numpy']:.2e})"
     )
 
 
