@@ -4,6 +4,7 @@ import { AirEstimatePanel } from "../AirEstimatePanel";
 import { ExamTelemetryPanel } from "../ExamTelemetryPanel";
 import { StudyPlanPanel } from "../StudyPlanPanel";
 import { SettingsPage } from "../../settings/SettingsPage";
+import { AnalyticsPage } from "../../analytics/AnalyticsPage";
 import { readExamDraft, saveExamDraft } from "../../adaptive-paper/examSession";
 
 const mockFetch = vi.fn();
@@ -208,5 +209,66 @@ describe("StudyPlanPanel & SettingsPage", () => {
     expect(screen.getByText("0.1863")).toBeInTheDocument();
     expect(screen.getByText("Udbhav Yadav")).toBeInTheDocument();
     expect(screen.queryByText(/ready for its full implementation/i)).not.toBeInTheDocument();
+  });
+
+  it("AnalyticsPage loads real test sessions and renders Correct/Incorrect review badges", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((url: string) => {
+        if (url.includes("/analytics")) {
+          return jsonResponse({
+            total_attempts: 2,
+            correct_attempts: 1,
+            accuracy: 0.5,
+            topics_practiced: 1,
+            subject_breakdown: [{ subject: "Physics", attempts: 2, correct: 1, accuracy: 0.5 }],
+            recent_attempts: [],
+            initial_assessment: null,
+          });
+        }
+        if (url.includes("/test_sessions")) {
+          return jsonResponse([
+            {
+              session_id: "sub-1",
+              test_name: "Adaptive Practice #1",
+              test_type: "adaptive",
+              status: "completed",
+              started_at: "2026-11-29T10:00:00",
+              completed_at: "2026-11-29T10:00:00",
+              paper_number: 1,
+              score_percent: 50.0,
+              correct_count: 1,
+              incorrect_count: 1,
+              unattempted_count: 0,
+              total_questions: 2,
+            },
+          ]);
+        }
+        if (url.includes("/papers/1/review")) {
+          return jsonResponse({
+            paper_number: 1,
+            total_questions: 2,
+            correct_count: 1,
+            score_percent: 50.0,
+            questions: [
+              { question_id: "Q1", topic_id: "Ray Optics", text: "Mirror formula?", options: ["A", "B", "C", "D"], correct_answer: "a", selected_option: "a", is_correct: true },
+              { question_id: "Q2", topic_id: "Ray Optics", text: "Lens power?", options: ["A", "B", "C", "D"], correct_answer: "b", selected_option: "c", is_correct: false },
+            ],
+          });
+        }
+        return jsonResponse({});
+      }),
+    );
+
+    render(<AnalyticsPage studentId="UDBHAV" />);
+    const row = await screen.findByText("Adaptive Practice #1");
+    expect(row).toBeInTheDocument();
+    expect(screen.queryByText(/No test history yet/i)).not.toBeInTheDocument();
+
+    fireEvent.click(row);
+    expect(await screen.findByText("Mirror formula?")).toBeInTheDocument();
+    expect(screen.getAllByText("Correct").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getAllByText("Incorrect").length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText("In progress")).not.toBeInTheDocument();
   });
 });

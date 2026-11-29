@@ -1,25 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, ApiError } from "../../lib/api";
+import { getTestSessions } from "../../lib/mlApi";
 import type { Analytics, PaperReviewOut } from "../../types";
+import type { TestSession } from "../../types/ml";
 import { Card } from "../../components/ui/Card";
 import { Button } from "../../components/ui/Button";
 
 type TestTypeFilter = "all" | "adaptive" | "topic_wise" | "full_cbt" | "initial_assessment";
-
-type TestSession = {
-  session_id: string;
-  test_name: string;
-  test_type: Exclude<TestTypeFilter, "all">;
-  status: "completed" | "in_progress";
-  started_at: string;
-  completed_at?: string | null;
-  paper_number: number;
-  score_percent: number;
-  correct_count: number;
-  incorrect_count: number;
-  unattempted_count: number;
-  total_questions: number;
-};
 
 const TEST_TYPE_LABELS: Record<TestTypeFilter, string> = {
   all: "All test types",
@@ -41,11 +28,14 @@ export function AnalyticsPage({ studentId }: { studentId: string }) {
   useEffect(() => {
     let cancelled = false;
     setLoading(true);
-    api.getAnalytics(studentId)
-      .then((analyticsData) => {
+    Promise.all([
+      api.getAnalytics(studentId),
+      getTestSessions(studentId).catch(() => [] as TestSession[]),
+    ])
+      .then(([analyticsData, sessionData]) => {
         if (cancelled) return;
         setAnalytics(analyticsData);
-        setTests([]);
+        setTests(sessionData);
         setError("");
       })
       .catch((err) => {
@@ -406,7 +396,15 @@ function TestDetailModal({
                       </p>
                       <p className="mt-2 text-sm leading-6 text-midnight-900">{question.text}</p>
                     </div>
-                    <StatusBadge status={question.is_correct ? "completed" : "in_progress"} />
+                    <span
+                      className={`inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                        question.is_correct
+                          ? "bg-signal-correct/10 text-signal-correct"
+                          : "bg-signal-incorrect/10 text-signal-incorrect"
+                      }`}
+                    >
+                      {question.is_correct ? "Correct" : "Incorrect"}
+                    </span>
                   </div>
                 </Card>
               ))}

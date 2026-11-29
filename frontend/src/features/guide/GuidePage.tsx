@@ -53,12 +53,12 @@ const faqs = [
   {
     question: "Can I practice individual chapters?",
     answer:
-      "Topic-wise practice is planned to let you choose a subject, chapter or topic. When that test mode becomes available, you will find it under Tests.",
+      "Yes. Open Tests -> Topic-wise Test (or click Practice -> next to any weak chapter in your Dashboard Rank Estimate or AI Study Plan) to drill any of the 64 NEET chapters with non-repeating questions.",
   },
   {
     question: "Where can I find previous test results?",
     answer:
-      "Open the Analytics section to review recorded attempt information and available subject-wise performance. Complete test history is available when test-session history is supported.",
+      "Open the Analytics section to review your complete test history, test-type averages, subject-wise breakdown, and question-by-question post-exam review.",
   },
   {
     question: "Can I retake a test?",

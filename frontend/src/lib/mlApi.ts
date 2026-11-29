@@ -6,6 +6,7 @@ import type {
   PaperSource,
   SocraticRemediation,
   StudentTelemetry,
+  TestSession,
   TopicPoolRow,
 } from "../types/ml";
 import { ApiError, api } from "./api";
@@ -69,6 +70,10 @@ export function getStudentTelemetry(studentId: string, paperNumber?: number): Pr
   return getJson<StudentTelemetry>(
     `/students/${encodeURIComponent(studentId)}/telemetry${query}`,
   );
+}
+
+export function getTestSessions(studentId: string): Promise<TestSession[]> {
+  return getJson<TestSession[]>(`/students/${encodeURIComponent(studentId)}/test_sessions`);
 }
 
 export function getModelProvenance(): Promise<{

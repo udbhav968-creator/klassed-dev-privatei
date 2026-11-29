@@ -201,10 +201,31 @@ def test_concurrency_and_cached_latency_sla():
         warm_air_ms = (time.perf_counter() - t_warm) * 1000.0
         assert warm_air_ms < 50.0, f"Warm cached /air_estimate exceeded 50ms SLA: {warm_air_ms:.1f}ms"
 
+        # Verify real test_sessions endpoint returns the submitted paper (no hardcoded empty array)
+        r_sess = client.get("/students/S_LOAD/test_sessions")
+        assert r_sess.status_code == 200, r_sess.text
+        sessions = r_sess.json()
+        assert len(sessions) == 1
+        assert sessions[0]["paper_number"] == 1
+        assert sessions[0]["total_questions"] == len(all_items)
+        assert sessions[0]["correct_count"] + sessions[0]["incorrect_count"] == len(all_items)
+        assert sessions[0]["status"] == "completed"
+
+        # Verify case-insensitive answer key on direct POST /submit_attempt
+        r_upper = client.post("/submit_attempt", json={
+            "student_id": "S_LOAD",
+            "question_id": all_items[0][0],
+            "paper_number": 2,
+            "selected_option": "A",
+            "time_taken_seconds": 30,
+        })
+        assert r_upper.status_code == 200 and r_upper.json()["is_correct"] is True
+
         urls = [
             "/students/S_LOAD/air_estimate",
             "/students/S_LOAD/ml_diagnostics",
             "/students/S_LOAD/telemetry",
+            "/students/S_LOAD/test_sessions",
             "/mlops/live_calibration",
             "/mlops/taxonomy_benchmark",
         ] * 5

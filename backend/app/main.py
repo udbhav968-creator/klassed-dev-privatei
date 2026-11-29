@@ -116,8 +116,7 @@ def _record_attempt(
     *,
     ignore_answer_case: bool = False,
 ) -> dict:
-    correct_option = question.correct_answer.lower() if ignore_answer_case else question.correct_answer
-    is_correct = attempt.selected_option == correct_option
+    is_correct = (attempt.selected_option or "").strip().lower() == (question.correct_answer or "").strip().lower()
     # log the raw attempt
     db.add(TestAttempt(
         student_id=attempt.student_id,
@@ -403,9 +402,9 @@ def submit_initial_assessment(
 
     assessment.answered_count = answered_count
     assessment.correct_count = correct_count
-    assessment.score_percent = round(correct_count / len(question_ids) * 100, 1)
+    assessment.score_percent = round(correct_count / len(question_ids) * 100, 1) if question_ids else 0.0
     assessment.status = "completed"
-    assessment.completed_at = datetime.datetime.utcnow()
+    assessment.completed_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
     db.commit()
     return _initial_assessment_response(assessment, db)

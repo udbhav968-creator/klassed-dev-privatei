@@ -265,3 +265,18 @@ export interface StudentTelemetry {
   question_log: Record<string, unknown>[];
   retraining_readiness: RetrainingReadiness;
 }
+
+export interface TestSession {
+  session_id: string;
+  test_name: string;
+  test_type: "adaptive" | "topic_wise" | "full_cbt" | "initial_assessment";
+  status: "completed" | "in_progress";
+  started_at: string;
+  completed_at?: string | null;
+  paper_number: number;
+  score_percent: number;
+  correct_count: number;
+  incorrect_count: number;
+  unattempted_count: number;
+  total_questions: number;
+}

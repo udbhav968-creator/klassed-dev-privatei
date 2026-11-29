@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from . import adaptive_engine, behavioral_psychometrics, ml_cache
 from .database import get_db
-from .db_models import ExamSubmission, Question, Student, StudentTopicState, TestAttempt, Topic
+from .db_models import ExamSubmission, InitialAssessment, Question, ServingLog, Student, StudentTopicState, TestAttempt, Topic
 from .paths import PROJECT_ROOT
 
 ML_ROOT = PROJECT_ROOT / "ml"
@@ -545,6 +545,134 @@ def student_telemetry(
         cache_key,
         lambda: _build_student_telemetry(db, student_id, paper_number=paper_number),
     )
+
+
+@router.get("/students/{student_id}/test_sessions")
+def student_test_sessions(student_id: str, db: Session = Depends(get_db)):
+    """Real completed test-session history derived strictly from DB submissions and attempts."""
+    if not db.query(Student).filter_by(student_id=student_id).first():
+        raise HTTPException(status_code=404, detail="Student not found")
+    watermark = _student_watermark(db, student_id)
+    cache_key = ("test_sessions", student_id, watermark)
+
+    def _compute() -> list[dict]:
+        submissions = (
+            db.query(ExamSubmission)
+            .filter_by(student_id=student_id)
+            .order_by(ExamSubmission.submitted_at.desc(), ExamSubmission.paper_number.desc())
+            .all()
+        )
+        attempts = (
+            db.query(TestAttempt)
+            .filter_by(student_id=student_id)
+            .order_by(TestAttempt.timestamp.desc(), TestAttempt.attempt_id.desc())
+            .all()
+        )
+        attempts_by_paper: dict[int, list[TestAttempt]] = defaultdict(list)
+        for att in attempts:
+            attempts_by_paper[att.paper_number].append(att)
+
+        serving_modes_by_qid: dict[str, str] = {}
+        for lg in (
+            db.query(ServingLog)
+            .filter_by(student_id=student_id)
+            .order_by(ServingLog.served_at, ServingLog.log_id)
+            .all()
+        ):
+            serving_modes_by_qid[lg.question_id] = lg.paper_mode
+
+        q_topics = {qid: tid for qid, tid in db.query(Question.question_id, Question.topic_id).all()}
+
+        sessions: list[dict] = []
+        covered_papers: set[int] = set()
+
+        for sub in submissions:
+            covered_papers.add(sub.paper_number)
+            paper_atts = attempts_by_paper.get(sub.paper_number, [])
+            resp_list = sub.responses if isinstance(sub.responses, list) else []
+            total_q = len(resp_list) or len(paper_atts)
+            correct_c = sum(1 for a in paper_atts if a.is_correct)
+            incorrect_c = sum(1 for a in paper_atts if not a.is_correct)
+            unattempted_c = max(0, total_q - len(paper_atts))
+            score_pct = round(100.0 * correct_c / total_q, 1) if total_q else 0.0
+
+            qids = [r.get("question_id") for r in resp_list if isinstance(r, dict) and r.get("question_id")]
+            topics_in_paper = {q_topics[q] for q in qids if q in q_topics}
+            served_modes = [serving_modes_by_qid[q] for q in qids if q in serving_modes_by_qid]
+
+            if sub.initial_assessment_id is not None or str(sub.submission_id).startswith("initial:"):
+                test_type = "initial_assessment"
+                test_name = "Initial Baseline Assessment"
+            elif served_modes and served_modes.count("topic") >= len(served_modes) / 2:
+                test_type = "topic_wise"
+                only_topic = next(iter(topics_in_paper)) if len(topics_in_paper) == 1 else None
+                test_name = f"Topic Drill · {only_topic}" if only_topic else f"Topic-Wise Paper #{sub.paper_number}"
+            elif served_modes and served_modes.count("adaptive") >= len(served_modes) / 2:
+                test_type = "adaptive"
+                test_name = f"Adaptive Practice #{sub.paper_number}"
+            elif len(topics_in_paper) == 1 and total_q <= 60:
+                test_type = "topic_wise"
+                test_name = f"Topic Drill · {next(iter(topics_in_paper))}"
+            elif total_q >= 150:
+                test_type = "full_cbt"
+                test_name = f"Full NEET CBT #{sub.paper_number}"
+            else:
+                test_type = "adaptive"
+                test_name = f"Practice Paper #{sub.paper_number}"
+
+            ts_iso = sub.submitted_at.isoformat() if sub.submitted_at else ""
+            sessions.append({
+                "session_id": str(sub.submission_id),
+                "test_name": test_name,
+                "test_type": test_type,
+                "status": "completed",
+                "started_at": ts_iso,
+                "completed_at": ts_iso,
+                "paper_number": sub.paper_number,
+                "score_percent": score_pct,
+                "correct_count": correct_c,
+                "incorrect_count": incorrect_c,
+                "unattempted_count": unattempted_c,
+                "total_questions": total_q,
+            })
+
+        # Also include legacy papers recorded only in TestAttempt (without ExamSubmission)
+        for p_num, paper_atts in sorted(attempts_by_paper.items(), reverse=True):
+            if p_num in covered_papers:
+                continue
+            total_q = len(paper_atts)
+            correct_c = sum(1 for a in paper_atts if a.is_correct)
+            incorrect_c = total_q - correct_c
+            topics_in_paper = {q_topics[a.question_id] for a in paper_atts if a.question_id in q_topics}
+            if len(topics_in_paper) == 1 and total_q <= 60:
+                test_type = "topic_wise"
+                test_name = f"Topic Drill · {next(iter(topics_in_paper))}"
+            elif total_q >= 150:
+                test_type = "full_cbt"
+                test_name = f"Full NEET CBT #{p_num}"
+            else:
+                test_type = "adaptive"
+                test_name = f"Practice Paper #{p_num}"
+            latest_ts = max((a.timestamp for a in paper_atts if a.timestamp is not None), default=None)
+            ts_iso = latest_ts.isoformat() if latest_ts else ""
+            sessions.append({
+                "session_id": f"paper:{p_num}",
+                "test_name": test_name,
+                "test_type": test_type,
+                "status": "completed",
+                "started_at": ts_iso,
+                "completed_at": ts_iso,
+                "paper_number": p_num,
+                "score_percent": round(100.0 * correct_c / total_q, 1) if total_q else 0.0,
+                "correct_count": correct_c,
+                "incorrect_count": incorrect_c,
+                "unattempted_count": 0,
+                "total_questions": total_q,
+            })
+
+        return sessions
+
+    return ml_cache.get_or_compute(cache_key, _compute)
 
 
 @router.get("/mlops/live_calibration")
