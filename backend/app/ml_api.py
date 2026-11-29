@@ -745,6 +745,19 @@ def gpu_benchmarks():
     }
 
 
+@router.get("/mlops/rag_v2_benchmark")
+def rag_v2_benchmark():
+    from . import ncert_rag_v2
+
+    report = ncert_rag_v2.load_saved_rag_v2_report()
+    if report is None:
+        raise HTTPException(
+            status_code=404,
+            detail="NCERT RAG v2 benchmark report not found. Run `python -m app.ncert_rag_v2` from backend/.",
+        )
+    return report
+
+
 @router.get("/mlops/model_provenance")
 def model_provenance():
     _, provenance, _ = _ml()

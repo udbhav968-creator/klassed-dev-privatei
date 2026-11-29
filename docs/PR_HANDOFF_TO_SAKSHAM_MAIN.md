@@ -35,7 +35,8 @@ Integrates the complete, audited Klassed ML & Deep Learning adaptive engine (`ml
      - GPU `TextCNN + PYQ pseudo`: **`82.42%` Acc / `0.7765` Macro-F1** (`+2.21%` F1 over `v2.1`); `Ensemble(v2.1 + TextCNN)` slashed log-loss to **`0.4531`** (`-0.034`); Chapter `Ensemble(SVM + TextCNN + SparseMLP)` lifted Macro-F1 `+2.96%` (`0.5192 → 0.5488`).
      - GPU `GRU-KT` exported to `kt_gru_weights.npz` with **`1.82e-7`** Torch-vs-NumPy parity across `22,500` predictions.
      - Honestly proved 512-token dense encoders (`multilingual-e5-small` `23.3%`, `bge-small-en-v1.5` `26.8%`) underperform production TF-IDF+LSA (`34.9%`) on long chapter docs due to 512-token truncation.
-   - Flagged `25` high-confidence cross-subject PYQ mislabels (`CHEM_091..100`) in `docs/ML_ERROR_ANALYSIS_AND_PRODUCTION_AUDIT.md`.
+   - **NCERT Socratic RAG v2 (`backend/app/ncert_rag_v2.py`, live at `GET /mlops/rag_v2_benchmark`):** Zero-leakage Dual Word+Char TF-IDF + Centroid + LinearSVC + PYQ-kNN fusion evaluated on the exact `9,264` unseen held-out NEET questions: passed the `+2%` blind gate (`37.20%` Q-only, `40.24%` Q+options) and jumped to **`42.94%` Top-1 (`+8.03%`) / `64.84%` Top-3 (`+11.40%`)** in live subject-conditioned mode (`1.42 ms/query`).
+   - Flagged `25` high-confidence cross-subject PYQ mislabels (`CHEM_091..100`) exported for content-team cleanup in `docs/pyq_mislabel_audit_25_items.csv` & `docs/ML_ERROR_ANALYSIS_AND_PRODUCTION_AUDIT.md`.
 
 ### Verification Evidence (`88 / 88` Automated Tests Green)
 - `ml/`: **50 / 50** standalone ML + Deep Learning suites PASSED (including `ml_suite_15` zero-comments gate & `ml_suite_46..50` against integrated T4 GPU artifacts); **21 / 21** Core SHA-256 artifacts VERIFIED (`1,860 ms < 2,500 ms` SLA); **16 / 16** Extension/GPU artifacts VERIFIED; `model_provenance` **23/23 models, 0 issues**.

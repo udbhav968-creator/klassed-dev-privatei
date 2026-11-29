@@ -1,0 +1,92 @@
+{
+  "model": "NCERT Socratic RAG v2 (Dual Word+Char TF-IDF + Centroid + LinearSVC + PYQ-kNN Fusion)",
+  "zero_leakage_protocol": "Fitted strictly on 65 NCERT KB chunks + 2,400 PYQs; evaluated on the exact 9,264 unseen held-out sample questions",
+  "production_v1_reference": {
+    "retriever": "TF-IDF + 32-d LSA hybrid",
+    "top1_chapter_accuracy": 0.3491,
+    "top3_chapter_accuracy": 0.5344
+  },
+  "colab_gpu_512tok_dense_reference": {
+    "multilingual_e5_small_top1": 0.2333,
+    "bge_small_en_v15_top1": 0.268
+  },
+  "rag_v2_blind_question_only": {
+    "eval_questions": 9264,
+    "top1_chapter_accuracy": 0.372,
+    "top3_chapter_accuracy": 0.5383,
+    "top5_chapter_accuracy": 0.6078,
+    "top1_gain_vs_prod_v1": 0.0229,
+    "top3_gain_vs_prod_v1": 0.0039,
+    "avg_latency_ms_per_query": 1.184,
+    "by_subject": {
+      "Biology": {
+        "n": 4171,
+        "top1": 0.4359,
+        "top3": 0.6121
+      },
+      "Chemistry": {
+        "n": 1692,
+        "top1": 0.3316,
+        "top3": 0.5118
+      },
+      "Physics": {
+        "n": 3401,
+        "top1": 0.3137,
+        "top3": 0.461
+      }
+    }
+  },
+  "rag_v2_blind_question_plus_options": {
+    "eval_questions": 9264,
+    "top1_chapter_accuracy": 0.4024,
+    "top3_chapter_accuracy": 0.5725,
+    "top5_chapter_accuracy": 0.6423,
+    "top1_gain_vs_prod_v1": 0.0533,
+    "top3_gain_vs_prod_v1": 0.0381,
+    "avg_latency_ms_per_query": 1.461,
+    "by_subject": {
+      "Biology": {
+        "n": 4171,
+        "top1": 0.4855,
+        "top3": 0.6591
+      },
+      "Chemistry": {
+        "n": 1692,
+        "top1": 0.3587,
+        "top3": 0.5437
+      },
+      "Physics": {
+        "n": 3401,
+        "top1": 0.3223,
+        "top3": 0.4807
+      }
+    }
+  },
+  "rag_v2_subject_conditioned_production_mode": {
+    "eval_questions": 9264,
+    "top1_chapter_accuracy": 0.4294,
+    "top3_chapter_accuracy": 0.6484,
+    "top5_chapter_accuracy": 0.7553,
+    "top1_gain_vs_prod_v1": 0.0803,
+    "top3_gain_vs_prod_v1": 0.114,
+    "avg_latency_ms_per_query": 1.424,
+    "by_subject": {
+      "Biology": {
+        "n": 4171,
+        "top1": 0.4963,
+        "top3": 0.6924
+      },
+      "Chemistry": {
+        "n": 1692,
+        "top1": 0.3966,
+        "top3": 0.6312
+      },
+      "Physics": {
+        "n": 3401,
+        "top1": 0.3637,
+        "top3": 0.6031
+      }
+    }
+  },
+  "total_benchmark_seconds": 50.81
+}

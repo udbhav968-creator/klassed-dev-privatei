@@ -280,11 +280,22 @@ def test_deep_hierarchical_taxonomy_benchmark_endpoint():
     gpu_body = r_gpu.json()
     bge_chem = gpu_body["bge_m3_hierarchical_benchmark"]["stage2_chapter_by_subject"]["Chemistry"]
     assert bge_chem["coverage_at_90prec"] >= 0.20 and bge_chem["achieved_precision"] >= 0.90
+
+    r_rag = client.get("/mlops/rag_v2_benchmark")
+    assert r_rag.status_code == 200, r_rag.text
+    rag_body = r_rag.json()
+    rag_blind = rag_body["rag_v2_blind_question_only"]
+    rag_subj = rag_body["rag_v2_subject_conditioned_production_mode"]
+    assert rag_blind["top1_gain_vs_prod_v1"] >= 0.02, f"RAG v2 blind did not pass +2% gate: {rag_blind}"
+    assert rag_subj["top1_chapter_accuracy"] >= 0.42 and rag_subj["top3_chapter_accuracy"] >= 0.64
+
     print(
         f"[PASS] test_deep_hierarchical_taxonomy_benchmark_endpoint "
         f"(Subj={s1['top1_accuracy']:.1%}, ChapTop1={s2['overall_top1_accuracy']:.1%}, "
         f"ChapTop3={s2['overall_top3_accuracy']:.1%}, SubTop3={s3['top3_accuracy']:.1%}, "
-        f"bge_m3_ChemCov={bge_chem['coverage_at_90prec']:.1%}, parity={parity['max_abs_logit_diff_torch_vs_numpy']:.2e})"
+        f"bge_m3_ChemCov={bge_chem['coverage_at_90prec']:.1%}, "
+        f"RAGv2={rag_subj['top1_chapter_accuracy']:.1%}/{rag_subj['top3_chapter_accuracy']:.1%}, "
+        f"parity={parity['max_abs_logit_diff_torch_vs_numpy']:.2e})"
     )
 
 
