@@ -408,7 +408,7 @@ def initial_assessment(student_id: str, db: Session = Depends(get_db)):
         }
 
     if assessment.status == "eligible":
-        paper = generate_initial_assessment(db)
+        paper = generate_initial_assessment(db, student_id)
         assessment.question_ids = [question.question_id for question in paper]
         assessment.status = "in_progress"
         db.commit()

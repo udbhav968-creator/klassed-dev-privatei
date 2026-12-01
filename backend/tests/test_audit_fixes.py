@@ -10,6 +10,8 @@ Regression tests for the fixes made after the 1 Dec 2026 audit of main (d25f00e)
 - student routes need that student's own signed token
 - the three backend-served models are in the provenance registry
 - the shipped database holds no student accounts
+- an unusual answer pattern (raw score far from the estimate) shows only a range
+- the initial assessment serves one of the ML package's equated forms
 
 Run from repo root:
     python -m pytest backend/tests/test_audit_fixes.py
@@ -216,3 +218,30 @@ def test_expired_token_is_rejected(monkeypatch):
     assert student_from_token(issue_token("S1")) == "S1"
     assert student_from_token(issue_token("S1", ttl_days=-1)) is None
     assert student_from_token("garbage") is None
+
+
+def test_unusual_answer_pattern_shows_range_only():
+    client, db = _client()
+    key = {q: (a or "").lower() for q, a in db.execute("select question_id, correct_answer from questions")}
+    subject = dict(db.execute("select q.question_id, t.subject from questions q join topics t on q.topic_id = t.topic_id"))
+    sid = _student(client)
+    qs = [q["question_id"] for q in client.get(f"/students/{sid}/initial-assessment").json()["questions"]]
+    answers = [{"question_id": q, "selected_option": key[q] if subject[q] != "Biology" else _wrong(key, q), "time_taken_seconds": 40} for q in qs]
+    client.post(f"/students/{sid}/initial-assessment/submit", json={"answers": answers})
+    display = client.get(f"/students/{sid}/air_estimate").json()["air"]["display"]
+    assert display["mode"] == "range_only"
+    assert display["raw_vs_equated_gap_marks"] > 120
+    assert display["marks_range_all_label_assumptions"][1] >= 260
+
+
+def test_initial_assessment_uses_an_equated_form():
+    import json as _json
+    client, db = _client()
+    forms = _json.loads((BACKEND.parent / "ml" / "model" / "assessment_forms.json").read_text(encoding="utf-8"))["forms"]
+    form_ids = [set(f["question_ids"]) for f in forms]
+    sid = _student(client)
+    qs = [q["question_id"] for q in client.get(f"/students/{sid}/initial-assessment").json()["questions"]]
+    assert len(qs) == 180 == len(set(qs))
+    assert max(len(set(qs) & f) for f in form_ids) >= 170
+    again = [q["question_id"] for q in client.get(f"/students/{sid}/initial-assessment").json()["questions"]]
+    assert again == qs

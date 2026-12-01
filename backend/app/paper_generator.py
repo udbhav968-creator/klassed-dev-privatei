@@ -12,12 +12,16 @@ Adaptive paper generator.
 
 import json
 import random
+import zlib
 
 from sqlalchemy.orm import Session
 from fastapi import HTTPException
 
 from .db_models import Question, StudentTopicState, TestAttempt, Topic
-from .paths import MODEL_DIR
+from .paths import MODEL_DIR, PROJECT_ROOT
+
+ASSESSMENT_FORMS_PATH = PROJECT_ROOT / "ml" / "model" / "assessment_forms.json"
+_TIER_FILL_ORDER = ("medium", "basic", "advanced")
 
 
 with open(MODEL_DIR / "topic_importance.json") as f:
@@ -103,11 +107,45 @@ def _section_question_pools(db: Session, subject_by_topic: dict[str, str]) -> di
     return questions_by_subject
 
 
-def generate_initial_assessment(db: Session) -> list[Question]:
-    pools = _section_question_pools(db, get_topic_subjects(db))
+def _load_assessment_forms() -> list[list[str]]:
+    try:
+        data = json.loads(ASSESSMENT_FORMS_PATH.read_text(encoding="utf-8"))
+        return [form["question_ids"] for form in data["forms"] if form.get("question_ids")]
+    except (OSError, ValueError, KeyError, TypeError):
+        return []
+
+
+def generate_initial_assessment(db: Session, student_id: str | None = None) -> list[Question]:
+    """
+    Serve one of the ML package's equated 180-question forms (ml/model/assessment_forms.json),
+    so every student's baseline is on the same difficulty scale and AIR estimates are comparable.
+    The form is picked deterministically from the student ID. Form items missing from the
+    database are replaced by unused questions of the same subject (medium first). Falls back
+    to a random NEET-pattern sample only if the forms file is unavailable.
+    """
+    subject_by_topic = get_topic_subjects(db)
+    pools = _section_question_pools(db, subject_by_topic)
+    forms = _load_assessment_forms()
+    if not forms:
+        paper = []
+        for subject, required in NEET_SECTION_LENGTHS.items():
+            paper.extend(random.sample(pools[subject], required))
+        return paper
+
+    key = student_id or "anonymous"
+    form = forms[zlib.crc32(key.encode("utf-8")) % len(forms)]
+    rng = random.Random(f"initial-assessment:{key}")
+    by_id = {q.question_id: q for qs in pools.values() for q in qs}
     paper = []
     for subject, required in NEET_SECTION_LENGTHS.items():
-        paper.extend(random.sample(pools[subject], required))
+        chosen = [by_id[qid] for qid in form if qid in by_id and subject_by_topic.get(by_id[qid].topic_id) == subject][:required]
+        taken = {q.question_id for q in chosen}
+        if len(chosen) < required:
+            spare = [q for q in pools[subject] if q.question_id not in taken]
+            rng.shuffle(spare)
+            spare.sort(key=lambda q: _TIER_FILL_ORDER.index(q.difficulty) if q.difficulty in _TIER_FILL_ORDER else len(_TIER_FILL_ORDER))
+            chosen.extend(spare[: required - len(chosen)])
+        paper.extend(chosen)
     return paper
 
 

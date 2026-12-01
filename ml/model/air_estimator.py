@@ -44,6 +44,7 @@ DISPLAY_SIGNIFICANT_DIGITS = 2
 WATCHLIST_CHAPTERS = 8
 MIN_RISING_QUESTIONS_PER_PAPER = 2.0
 LABEL_SPREAD_RANGE_ONLY_MARKS = 40.0
+RAW_GAP_RANGE_ONLY_MARKS = 120.0
 
 
 def _normal_cdf(x: float) -> float:
@@ -234,22 +235,29 @@ def _range_if_assumptions_wrong(lo: float, hi: float, sensitivity: dict) -> list
     return [min(best), max(worst)]
 
 
-def _label_assumption_display(equated: float, sensitivity: dict) -> dict:
+def _label_assumption_display(equated: float, sensitivity: dict, raw_full: float | None = None) -> dict:
     marks = [equated] + [v["equated_marks"] for v in sensitivity.values()]
+    label_spread = max(marks) - min(marks)
+    gap = abs(raw_full - equated) if raw_full is not None else 0.0
+    inconsistent = gap > RAW_GAP_RANGE_ONLY_MARKS
+    if inconsistent:
+        marks.append(raw_full)
     lo, hi = float(np.clip(min(marks), 0.0, 720.0)), float(np.clip(max(marks), 0.0, 720.0))
-    spread = hi - lo
-    range_only = spread > LABEL_SPREAD_RANGE_ONLY_MARKS
+    range_only = label_spread > LABEL_SPREAD_RANGE_ONLY_MARKS or inconsistent
+    if inconsistent:
+        reason = f"The raw score and the model estimate differ by {gap:.0f} marks, which usually means an unusual answer pattern (for example easy questions wrong and hard ones right), so only the range is shown."
+    elif range_only:
+        reason = f"The difficulty-label assumptions disagree by {label_spread:.0f} marks, more than {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f}, so only the range is shown."
+    else:
+        reason = f"The difficulty-label assumptions agree within {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f} marks and the raw score is consistent with the estimate."
     return {
         "mode": "range_only" if range_only else "point",
         "confidence": "low" if range_only else "standard",
         "marks_range_all_label_assumptions": [round(lo, 1), round(hi, 1)],
         "rank_range_all_label_assumptions": [_round_significant(score_to_all_india_rank(hi)), _round_significant(score_to_all_india_rank(lo))],
-        "label_spread_marks": round(spread, 1),
-        "mode_reason": (
-            f"The difficulty-label assumptions disagree by {spread:.0f} marks, more than {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f}, so only the range is shown."
-            if range_only
-            else f"The difficulty-label assumptions agree within {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f} marks."
-        ),
+        "label_spread_marks": round(label_spread, 1),
+        "raw_vs_equated_gap_marks": round(gap, 1) if raw_full is not None else None,
+        "mode_reason": reason,
     }
 
 
@@ -447,7 +455,11 @@ def build_air_report(
             "range_if_assumptions_wrong": [_round_significant(v) for v in air["range_if_assumptions_wrong"]],
             "note": f"rounded to {DISPLAY_SIGNIFICANT_DIGITS} significant digits to avoid false precision",
         }
-        air["display"].update(_label_assumption_display(equated, sensitivity))
+        raw_full = None
+        if len(current_scored) >= FULL_MOCK_MIN_QUESTIONS:
+            raw = sum(MARKS_CORRECT if r["is_correct"] else MARKS_WRONG for r, _ in current_scored)
+            raw_full = raw * NEET_QUESTIONS / len(current_scored)
+        air["display"].update(_label_assumption_display(equated, sensitivity, raw_full))
     else:
         reason = (
             f"AIR needs at least {MIN_SCORED_PER_SUBJECT} scored questions in each of Physics, Chemistry and Biology; "

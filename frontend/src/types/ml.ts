@@ -27,6 +27,7 @@ export interface AirNumbers {
     marks_range_all_label_assumptions?: [number, number];
     rank_range_all_label_assumptions?: [number, number];
     label_spread_marks?: number;
+    raw_vs_equated_gap_marks?: number | null;
     mode_reason?: string;
   };
 }
