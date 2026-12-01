@@ -10,15 +10,21 @@ import type {
   TopicPoolRow,
 } from "../types/ml";
 import { ApiError, api } from "./api";
+import { authHeaders, clearSession } from "./session";
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000";
 
 async function getJson<T>(path: string): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`);
+    res = await fetch(`${API_BASE_URL}${path}`, { headers: authHeaders() });
   } catch {
     throw new ApiError("Could not reach the backend. Is the server running?", 0);
+  }
+  if (res.status === 401) {
+    // Token missing, expired or for another student: sign out so the login screen shows.
+    clearSession();
+    window.location.reload();
   }
   if (!res.ok) {
     let detail = res.statusText;

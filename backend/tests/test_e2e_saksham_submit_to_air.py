@@ -6,6 +6,8 @@ End-to-end integration test: Saksham's backend (submit_full_paper, ExamSubmissio
 Run from repo root:
     python backend/tests/test_e2e_saksham_submit_to_air.py
 """
+import os as _os_auth
+_os_auth.environ.setdefault("KLASSED_REQUIRE_AUTH", "0")  # token checks are covered in test_audit_fixes.py
 import json
 import sys
 import uuid

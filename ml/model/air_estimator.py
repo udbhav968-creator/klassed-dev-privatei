@@ -43,6 +43,7 @@ LABEL_SCENARIOS = ("v21_labels", "labels_uninformative")
 DISPLAY_SIGNIFICANT_DIGITS = 2
 WATCHLIST_CHAPTERS = 8
 MIN_RISING_QUESTIONS_PER_PAPER = 2.0
+LABEL_SPREAD_RANGE_ONLY_MARKS = 40.0
 
 
 def _normal_cdf(x: float) -> float:
@@ -231,6 +232,25 @@ def _range_if_assumptions_wrong(lo: float, hi: float, sensitivity: dict) -> list
             best.append(score_to_all_india_rank(float(np.clip(hi + shift, 0.0, 720.0)), n_candidates=n))
             worst.append(score_to_all_india_rank(float(np.clip(lo + shift, 0.0, 720.0)), n_candidates=n))
     return [min(best), max(worst)]
+
+
+def _label_assumption_display(equated: float, sensitivity: dict) -> dict:
+    marks = [equated] + [v["equated_marks"] for v in sensitivity.values()]
+    lo, hi = float(np.clip(min(marks), 0.0, 720.0)), float(np.clip(max(marks), 0.0, 720.0))
+    spread = hi - lo
+    range_only = spread > LABEL_SPREAD_RANGE_ONLY_MARKS
+    return {
+        "mode": "range_only" if range_only else "point",
+        "confidence": "low" if range_only else "standard",
+        "marks_range_all_label_assumptions": [round(lo, 1), round(hi, 1)],
+        "rank_range_all_label_assumptions": [_round_significant(score_to_all_india_rank(hi)), _round_significant(score_to_all_india_rank(lo))],
+        "label_spread_marks": round(spread, 1),
+        "mode_reason": (
+            f"The difficulty-label assumptions disagree by {spread:.0f} marks, more than {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f}, so only the range is shown."
+            if range_only
+            else f"The difficulty-label assumptions agree within {LABEL_SPREAD_RANGE_ONLY_MARKS:.0f} marks."
+        ),
+    }
 
 
 def _year_scenarios(equated: float) -> dict:
@@ -427,6 +447,7 @@ def build_air_report(
             "range_if_assumptions_wrong": [_round_significant(v) for v in air["range_if_assumptions_wrong"]],
             "note": f"rounded to {DISPLAY_SIGNIFICANT_DIGITS} significant digits to avoid false precision",
         }
+        air["display"].update(_label_assumption_display(equated, sensitivity))
     else:
         reason = (
             f"AIR needs at least {MIN_SCORED_PER_SUBJECT} scored questions in each of Physics, Chemistry and Biology; "

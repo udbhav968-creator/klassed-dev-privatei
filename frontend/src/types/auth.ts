@@ -11,6 +11,7 @@ export interface Student {
   class_level: ClassLevel | null;
   target_neet_year: number | null;
   onboarded: boolean;
+  access_token?: string;
 }
 
 export interface SignupPayload {

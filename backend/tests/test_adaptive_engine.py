@@ -9,6 +9,8 @@ The simulation test uses SIMULATED students whose answers follow the engine's ow
 item parameters. It checks that the code behaves as designed; it is not evidence
 about real students.
 """
+import os as _os_auth
+_os_auth.environ.setdefault("KLASSED_REQUIRE_AUTH", "0")  # token checks are covered in test_audit_fixes.py
 import json
 import random
 import sys

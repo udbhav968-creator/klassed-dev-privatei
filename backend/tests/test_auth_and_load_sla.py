@@ -4,6 +4,8 @@ Auth Security, Live Taxonomy Classifier, Concurrency & Latency SLA Test Suite.
 Run from repo root:
     python backend/tests/test_auth_and_load_sla.py
 """
+import os as _os_auth
+_os_auth.environ.setdefault("KLASSED_REQUIRE_AUTH", "0")  # token checks are covered in test_audit_fixes.py
 import sys
 import time
 import uuid

@@ -5,6 +5,8 @@ Run from the repo root:   python backend/tests/test_ml_integration.py
 Needs the repo's ml/ folder and numpy. Students are SIMULATED (their answers follow the ML item parameters),
 so these tests check the wiring and the behaviour, not accuracy on real students.
 """
+import os as _os_auth
+_os_auth.environ.setdefault("KLASSED_REQUIRE_AUTH", "0")  # token checks are covered in test_audit_fixes.py
 import json
 import random
 import sys

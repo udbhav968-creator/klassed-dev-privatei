@@ -28,6 +28,11 @@ def _load(name: str, default=None):
     return json.loads(path.read_text(encoding="utf-8")) if path.exists() else default
 
 
+def _load_backend(name: str) -> dict:
+    path = PROJECT_ROOT.parent / "backend" / "model" / name
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
 def _get(d, *keys):
     for k in keys:
         d = d.get(k) if isinstance(d, dict) else None
@@ -77,6 +82,9 @@ def build_provenance() -> dict:
     deep_chapter = deep.get("chapter_classification") or {}
     chapter_ch = deep_chapter.get("challengers") or {}
     best_chapter = max(chapter_ch, key=lambda k: chapter_ch[k]["overall"]["top1"]) if chapter_ch else None
+    tax = _load_backend("hierarchical_taxonomy_v2_report.json")
+    deep_tax = _load_backend("deep_hierarchical_taxonomy_report.json")
+    rag2 = _load_backend("ncert_rag_v2_benchmark_report.json")
     from .national_rank_simulator import FACTS_PROVENANCE
 
     kappa = _get(label, "heuristic_rule_vs_human_verified_sample_tiers", "cohens_kappa")
@@ -170,6 +178,18 @@ def build_provenance() -> dict:
           "pretrained weights from a model hub; the harness is built and tested with an offline stand-in",
           {"status": _get(deep, "dense_encoders", "status") or "NOT_MEASURED_IN_THIS_REPORT", "models_worth_trying": _get(deep, "dense_encoders", "models_worth_trying")},
           ["no pretrained encoder has been measured: the build environment could not download weights", "run python -m model.deep.run_dense_challengers on a machine with model access, then the gates decide"]),
+        m("taxonomy_v2", "3-stage question taxonomy v2 (subject, chapter, subtopic)", "tags a new question; served at POST /ml/classify_question", "fitted_on_real_human_labels",
+          "TF-IDF word and character features with balanced logistic regression and calibrated SVC per stage, trained on PYQs and sample papers",
+          {"report": "backend/model/hierarchical_taxonomy_v2_report.json", "subject_holdout_accuracy": _get(tax, "stage1_subject", "holdout_accuracy"), "subtopic_top1": _get(tax, "stage3_subtopic_within_chapter", "overall_top1_accuracy"), "subtopic_top3": _get(tax, "stage3_subtopic_within_chapter", "overall_top3_accuracy")},
+          ["the report lives under backend/, outside this package", "chapter labels on many sample-paper rows were set by an earlier TF-IDF resolver", "one split per subject"], True),
+        m("deep_taxonomy", "HierarchicalNEETNet (PyTorch multi-task taxonomy)", "subject, chapter and subtopic from text; benchmark only, not served by the classifier endpoint", "fitted_on_real_human_labels",
+          "multi-head residual network trained on deduplicated questions, split by paper, exported to a numpy runtime",
+          {"report": "backend/model/deep_hierarchical_taxonomy_report.json", "subject_top1": _get(deep_tax, "stage1_subject_holdout", "top1_accuracy"), "chapter_top1": _get(deep_tax, "stage2_chapter_conditioned_on_subject", "overall_top1_accuracy"), "chapter_top3": _get(deep_tax, "stage2_chapter_conditioned_on_subject", "overall_top3_accuracy"), "cascade_top1": _get(deep_tax, "stage2_chapter_conditioned_on_subject", "end_to_end_cascade_top1_accuracy"), "numpy_parity_passed": _get(deep_tax, "numpy_serving_parity", "parity_passed")},
+          ["chapter top-1 is well below top-3", "one seed", "not promoted over taxonomy v2"], True),
+        m("ncert_rag_v2", "NCERT RAG v2 (hybrid word and character retrieval)", "finds the NCERT chapter for hints; benchmark candidate", "fitted_on_real_human_labels",
+          "dual TF-IDF, chapter centroids, linear SVC and PYQ nearest-neighbour fusion",
+          {"report": "backend/model/ncert_rag_v2_benchmark_report.json", "blind_top1": _get(rag2, "rag_v2_blind_question_only", "top1_chapter_accuracy"), "subject_conditioned_top1": _get(rag2, "rag_v2_subject_conditioned_production_mode", "top1_chapter_accuracy"), "subject_conditioned_top3": _get(rag2, "rag_v2_subject_conditioned_production_mode", "top3_chapter_accuracy"), "production_v1_top1": _get(rag2, "production_v1_reference", "top1_chapter_accuracy")},
+          ["measures chapter retrieval, not tutoring quality", "subject-conditioned numbers assume the subject is known", "awaiting the blind human review before replacing v1"], True),
     ]
     return {
         "real_student_attempts": attempts,

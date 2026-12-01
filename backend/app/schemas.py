@@ -100,6 +100,10 @@ class StudentOut(BaseModel):
         from_attributes = True
 
 
+class StudentSessionOut(StudentOut):
+    access_token: str
+
+
 # --- paper review (post-submission only — never exposes answers mid-exam) ---
 
 class QuestionReviewOut(BaseModel):

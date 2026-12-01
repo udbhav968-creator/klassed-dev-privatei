@@ -4,6 +4,7 @@
  * duplicating API_BASE if that file already defines one.
  */
 import type { LoginPayload, OnboardingPayload, SignupPayload, Student } from "../types/auth";
+import { authHeaders } from "./session";
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000";
 
@@ -39,7 +40,7 @@ export async function completeOnboarding(
 ): Promise<Student> {
   const res = await fetch(`${API_BASE}/students/${encodeURIComponent(studentId)}/onboarding`, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...authHeaders() },
     body: JSON.stringify(payload),
   });
   return parseOrThrow(res);

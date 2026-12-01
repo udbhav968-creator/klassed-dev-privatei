@@ -111,6 +111,9 @@ export function AirEstimatePanel({
   }
 
   const focus = (data.focus_chapters ?? []).filter((c) => c.in_syllabus).slice(0, 5);
+  const rangeOnly = data.air?.display.mode === "range_only";
+  const rankRange = data.air?.display.rank_range_all_label_assumptions;
+  const marksRange = data.air?.display.marks_range_all_label_assumptions;
   const yearScenarios = data.air?.paper_year_scenarios ? Object.entries(data.air.paper_year_scenarios) : [];
 
   return (
@@ -142,10 +145,17 @@ export function AirEstimatePanel({
 
       {data.air ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div>
-            <p className="text-3xl font-semibold text-brand-blue">about {inr(data.air.display.estimate)}</p>
-            <p className="text-xs text-midnight-700/60">estimated All-India Rank ({data.air.percentile.toFixed(1)}%ile)</p>
-          </div>
+          {rangeOnly && rankRange ? (
+            <div>
+              <p className="text-2xl font-semibold text-brand-blue">{inr(rankRange[0])} to {inr(rankRange[1])}</p>
+              <p className="text-xs text-midnight-700/60">estimated All-India Rank range (low confidence)</p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-3xl font-semibold text-brand-blue">about {inr(data.air.display.estimate)}</p>
+              <p className="text-xs text-midnight-700/60">estimated All-India Rank ({data.air.percentile.toFixed(1)}%ile)</p>
+            </div>
+          )}
           <div>
             <p className="text-xl font-semibold text-midnight-950">
               {inr(data.air.display.range_90[0])} to {inr(data.air.display.range_90[1])}
@@ -154,7 +164,11 @@ export function AirEstimatePanel({
           </div>
           <div>
             <p className="text-xl font-semibold text-midnight-950">
-              {data.scores?.equated_neet_marks !== null && data.scores?.equated_neet_marks !== undefined ? `${Math.round(data.scores.equated_neet_marks)} / 720` : "-"}
+              {rangeOnly && marksRange
+                ? `${Math.round(marksRange[0])} to ${Math.round(marksRange[1])} / 720`
+                : data.scores?.equated_neet_marks !== null && data.scores?.equated_neet_marks !== undefined
+                  ? `${Math.round(data.scores.equated_neet_marks)} / 720`
+                  : "-"}
             </p>
             <p className="text-xs text-midnight-700/60">NEET-scale marks{data.mock_difficulty ? ` (this paper was ${data.mock_difficulty.verdict})` : ""}</p>
           </div>
@@ -176,6 +190,9 @@ export function AirEstimatePanel({
 
       {data.air && (
         <div className="space-y-2">
+          {rangeOnly && data.air.display.mode_reason && (
+            <p className="text-xs font-medium text-amber-700">{data.air.display.mode_reason}</p>
+          )}
           <p className="text-xs text-midnight-700/60">
             If the difficulty assumptions are off, the range widens to {inr(data.air.display.range_if_assumptions_wrong[0])} to {inr(data.air.display.range_if_assumptions_wrong[1])}.
           </p>

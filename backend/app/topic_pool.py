@@ -23,10 +23,28 @@ LEVEL_MIX = {               # policy
     "medium": {"basic": 0.25, "medium": 0.5, "advanced": 0.25},
     "advanced": {"basic": 0.1, "medium": 0.4, "advanced": 0.5},
 }
+REMEDIAL_MIX = {"basic": 0.9, "medium": 0.1, "advanced": 0.0}   # policy: after a failed topic test
+REMEDIAL_WINDOW = 10            # last answers in this topic that are looked at
+REMEDIAL_MIN_ANSWERS = 5        # need at least this many answers before judging
+REMEDIAL_MAX_ACCURACY = 0.4     # at or below this recent accuracy, serve the remedial mix
+
+
+def recent_topic_accuracy(results: list[bool]) -> float | None:
+    window = results[-REMEDIAL_WINDOW:]
+    if len(window) < REMEDIAL_MIN_ANSWERS:
+        return None
+    return sum(window) / len(window)
+
+
+def effective_level(level: str, recent_results: list[bool] | None = None) -> str:
+    acc = recent_topic_accuracy(recent_results or [])
+    if level == "basic" and acc is not None and acc <= REMEDIAL_MAX_ACCURACY:
+        return "remedial"
+    return level
 
 
 def _targets(length: int, level: str) -> dict[str, int]:
-    mix = LEVEL_MIX.get(level, LEVEL_MIX["basic"])
+    mix = REMEDIAL_MIX if level == "remedial" else LEVEL_MIX.get(level, LEVEL_MIX["basic"])
     exact = {t: mix[t] * length for t in TIERS}
     out = {t: int(v) for t, v in exact.items()}
     for t in sorted(TIERS, key=lambda t: exact[t] - out[t], reverse=True)[: length - sum(out.values())]:

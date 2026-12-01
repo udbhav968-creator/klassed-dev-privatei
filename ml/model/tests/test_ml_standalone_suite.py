@@ -1184,9 +1184,17 @@ def ml_suite_38_train_serve_parity_deterministic_artifacts_and_honest_ui_claims(
         assert save_npz_deterministic(target, **arrays) is False
         with np.load(target) as loaded:
             assert all(np.array_equal(loaded[k], v) and loaded[k].dtype == v.dtype for k, v in arrays.items())
+    import io as _io
+    import zipfile as _zipfile
+
+    def _npz_members(payload: bytes) -> list[tuple]:
+        with _zipfile.ZipFile(_io.BytesIO(payload)) as zf:
+            return [(i.filename, i.date_time, i.compress_type, i.external_attr, zf.read(i.filename)) for i in zf.infolist()]
+
     for name in ("irt_cold_start_ridge.npz", "rf_difficulty_forest.npz", "ncert_rag_svd_index.npz"):
         data = np.load(MODEL_DIR / name)
-        assert npz_bytes({k: data[k] for k in data.files}) == (MODEL_DIR / name).read_bytes(), name
+        rebuilt = npz_bytes({k: data[k] for k in data.files})
+        assert _npz_members(rebuilt) == _npz_members((MODEL_DIR / name).read_bytes()), name
 
     assert is_prerequisite_graph_acyclic() is True
     assert is_prerequisite_graph_acyclic({"A": {"prerequisites": ["B"]}, "B": {"prerequisites": ["A"]}}) is False

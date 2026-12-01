@@ -1,3 +1,4 @@
+import { authHeaders, clearSession } from "./session";
 import type {
   Analytics,
   AttemptPayload,
@@ -26,14 +27,19 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_BASE_URL}${path}`, {
-      headers: { "Content-Type": "application/json" },
       ...options,
+      headers: { "Content-Type": "application/json", ...authHeaders(), ...(options?.headers ?? {}) },
     });
   } catch {
     // Network-level failure — backend likely not running at all.
     throw new ApiError("Could not reach the backend. Is the server running?", 0);
   }
 
+  if (res.status === 401) {
+    // Token missing, expired or for another student: sign out so the login screen shows.
+    clearSession();
+    window.location.reload();
+  }
   if (!res.ok) {
     let detail = res.statusText;
     try {

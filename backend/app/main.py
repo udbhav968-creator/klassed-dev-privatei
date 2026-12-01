@@ -26,14 +26,21 @@ wholesale if it has diverged — see the handover notes.
 """
 import datetime
 import os
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends, HTTPException
+import re
+from urllib.parse import unquote
+
+from fastapi import FastAPI, Depends, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from . import schemas, auth
+from .access_tokens import is_allowed, issue_token
 from .analytics import build_analytics
 from .database import get_db, init_db
 from .db_models import (
@@ -49,11 +56,30 @@ from .time_tracking import update_pace
 from .paper_generator import generate_initial_assessment, generate_paper, get_topic_subjects
 from .adaptive_api import router as adaptive_router
 
-app = FastAPI(title="Klassed NEET Adaptive Engine")
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    init_db()
+    yield
+
+
+app = FastAPI(title="Klassed NEET Adaptive Engine", lifespan=lifespan)
 
 # Allow the Vite dev server (and any other local frontend origin) to call
 # this API from the browser. In production, set CORS_ALLOW_ORIGINS to a
 # comma-separated allowlist (e.g. "https://app.klassed.in").
+_STUDENT_PATH = re.compile(r"^/students/([^/]+)(?:/|$)")
+
+
+async def _student_access(request: Request, call_next):
+    match = _STUDENT_PATH.match(request.url.path)
+    if match and request.method != "OPTIONS" and not is_allowed(unquote(match.group(1)), request.headers.get("authorization")):
+        return JSONResponse(status_code=401, content={"detail": "Please sign in again to continue."})
+    return await call_next(request)
+
+
+# Registered before CORS so CORS stays the outer layer and 401s still carry CORS headers.
+app.add_middleware(BaseHTTPMiddleware, dispatch=_student_access)
+
 _cors_env = [o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
@@ -67,21 +93,22 @@ app.add_middleware(
 
 app.include_router(adaptive_router)
 
-@app.on_event("startup")
-def on_startup():
-    init_db()
-
-
 # --- auth / onboarding ---
 
-@app.post("/auth/signup", response_model=schemas.StudentOut)
+def _session(student) -> dict:
+    out = schemas.StudentOut.model_validate(student).model_dump()
+    out["access_token"] = issue_token(student.student_id)
+    return out
+
+
+@app.post("/auth/signup", response_model=schemas.StudentSessionOut)
 def signup(payload: schemas.SignupIn, db: Session = Depends(get_db)):
-    return auth.signup(db, payload.name, payload.email, payload.password)
+    return _session(auth.signup(db, payload.name, payload.email, payload.password))
 
 
-@app.post("/auth/login", response_model=schemas.StudentOut)
+@app.post("/auth/login", response_model=schemas.StudentSessionOut)
 def login(payload: schemas.LoginIn, db: Session = Depends(get_db)):
-    return auth.login(db, payload.email, payload.password)
+    return _session(auth.login(db, payload.email, payload.password))
 
 
 @app.post("/students/{student_id}/onboarding", response_model=schemas.StudentOut)
@@ -102,10 +129,51 @@ def get_student(student_id: str, db: Session = Depends(get_db)):
 
 # --- adaptive engine (unchanged) ---
 
+TIER_ORDER = ("basic", "medium", "advanced")
+# Per-answer rules live in state_machine.py. These cap how far a topic can
+# move inside ONE paper submission, in either direction: a student who clears
+# basics sees medium next time instead of jumping to advanced, and a student
+# who fails hard questions sees medium next time (then basic only if medium is
+# also failed) instead of dropping straight to basic.
+MAX_TIER_STEPS_UP_PER_SUBMISSION = 1
+MAX_TIER_STEPS_DOWN_PER_SUBMISSION = 1
+
+
+def _require_student(db: Session, student_id: str) -> None:
+    if not db.query(Student).filter_by(student_id=student_id).first():
+        raise HTTPException(status_code=404, detail="Student not found")
+
+
+def _topic_levels(db: Session, student_id: str) -> dict[str, str]:
+    return {s.topic_id: s.level for s in db.query(StudentTopicState).filter_by(student_id=student_id)}
+
+
+def _cap_level_changes(db: Session, student_id: str, before: dict[str, str]) -> None:
+    db.flush()
+    for state in db.query(StudentTopicState).filter_by(student_id=student_id):
+        start = TIER_ORDER.index(before.get(state.topic_id, "basic"))
+        now = TIER_ORDER.index(state.level) if state.level in TIER_ORDER else start
+        if now - start > MAX_TIER_STEPS_UP_PER_SUBMISSION:
+            state.level = TIER_ORDER[start + MAX_TIER_STEPS_UP_PER_SUBMISSION]
+            state.streak = 0
+            state.last_3_results = []
+        elif start - now > MAX_TIER_STEPS_DOWN_PER_SUBMISSION:
+            state.level = TIER_ORDER[start - MAX_TIER_STEPS_DOWN_PER_SUBMISSION]
+            state.streak = 0
+            state.last_3_results = []
+
+
 @app.post("/submit_attempt")
-def submit_attempt(attempt: schemas.AttemptIn, db: Session = Depends(get_db)):
+def submit_attempt(
+    attempt: schemas.AttemptIn,
+    db: Session = Depends(get_db),
+    authorization: str | None = Header(default=None),
+):
+    if not is_allowed(attempt.student_id, authorization):
+        raise HTTPException(status_code=401, detail="Please sign in again to continue.")
     if (attempt.selected_option or "").strip().lower() not in {"a", "b", "c", "d"}:
         raise HTTPException(status_code=422, detail="Invalid answer option")
+    _require_student(db, attempt.student_id)
     question = db.query(Question).filter_by(question_id=attempt.question_id).first()
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -244,6 +312,8 @@ def _reserve_exam_submission(db: Session, submission: ExamSubmission) -> tuple[E
 
 @app.post("/students/{student_id}/papers/submit", response_model=schemas.PaperReviewOut)
 def submit_full_paper(student_id: str, payload: schemas.FullPaperSubmitIn, db: Session = Depends(get_db)):
+    _require_student(db, student_id)
+    levels_before = _topic_levels(db, student_id)
     submission, created = _reserve_exam_submission(db, ExamSubmission(
         submission_id=str(payload.submission_id),
         student_id=student_id,
@@ -283,6 +353,7 @@ def submit_full_paper(student_id: str, payload: schemas.FullPaperSubmitIn, db: S
             time_taken_seconds=max(1, (response["time_spent_ms"] + 500) // 1000),
         ), questions[response["question_id"]], db, ignore_answer_case=True)
 
+    _cap_level_changes(db, student_id, levels_before)
     db.commit()
     return paper_review(student_id, submission.paper_number, db)
 
@@ -400,6 +471,7 @@ def submit_initial_assessment(
         .all()
     )
     correct_count = answered_count = 0
+    levels_before = _topic_levels(db, student_id)
 
     for question in questions:
         response = responses[question.question_id]
@@ -417,6 +489,7 @@ def submit_initial_assessment(
         answered_count += 1
         correct_count += int(result["is_correct"])
 
+    _cap_level_changes(db, student_id, levels_before)
     assessment.answered_count = answered_count
     assessment.correct_count = correct_count
     assessment.score_percent = round(correct_count / len(question_ids) * 100, 1) if question_ids else 0.0

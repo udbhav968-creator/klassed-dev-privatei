@@ -22,6 +22,12 @@ export interface AirNumbers {
     range_90: [number, number];
     range_if_assumptions_wrong: [number, number];
     note: string;
+    mode?: "point" | "range_only";
+    confidence?: "standard" | "low";
+    marks_range_all_label_assumptions?: [number, number];
+    rank_range_all_label_assumptions?: [number, number];
+    label_spread_marks?: number;
+    mode_reason?: string;
   };
 }
 

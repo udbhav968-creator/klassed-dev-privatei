@@ -6,6 +6,7 @@ import { StudyPlanPanel } from "../StudyPlanPanel";
 import { SettingsPage } from "../../settings/SettingsPage";
 import { AnalyticsPage } from "../../analytics/AnalyticsPage";
 import { readExamDraft, saveExamDraft } from "../../adaptive-paper/examSession";
+import { authHeaders, clearSession, saveSession } from "../../../lib/session";
 
 const mockFetch = vi.fn();
 
@@ -108,8 +109,57 @@ describe("AirEstimatePanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /NMC Reduced/i }));
     await waitFor(() => {
-      expect(mockFetch).toHaveBeenLastCalledWith(expect.stringContaining("syllabus_mode=nmc_reduced"));
+      expect(mockFetch).toHaveBeenLastCalledWith(expect.stringContaining("syllabus_mode=nmc_reduced"), expect.anything());
     });
+  });
+});
+
+describe("Session access token", () => {
+  it("sends the bearer token and keeps it when onboarding returns a row without one", () => {
+    clearSession();
+    expect(authHeaders()).toEqual({});
+    saveSession({ student_id: "S1", name: "A", email: "a@example.com", class_level: null, target_neet_year: null, onboarded: false, access_token: "v1.tok" });
+    expect(authHeaders()).toEqual({ Authorization: "Bearer v1.tok" });
+    saveSession({ student_id: "S1", name: "A", email: "a@example.com", class_level: "12", target_neet_year: 2027, onboarded: true });
+    expect(authHeaders()).toEqual({ Authorization: "Bearer v1.tok" });
+    clearSession();
+  });
+});
+
+describe("AirEstimatePanel low-confidence mode", () => {
+  it("shows only the rank range when the difficulty-label assumptions disagree", async () => {
+    const airPayload = {
+      status: "ok",
+      air: {
+        estimate: 1727509,
+        range_90: [1500000, 1900000],
+        percentile: 13.6,
+        paper_year_scenarios: {},
+        range_if_assumptions_wrong: [400000, 1950000],
+        display: {
+          estimate: 1700000,
+          range_90: [1500000, 1900000],
+          range_if_assumptions_wrong: [400000, 1900000],
+          note: "rounded",
+          mode: "range_only",
+          confidence: "low",
+          marks_range_all_label_assumptions: [85.4, 237.9],
+          rank_range_all_label_assumptions: [910000, 1700000],
+          label_spread_marks: 152.5,
+          mode_reason: "The difficulty-label assumptions disagree by 152 marks, more than 40, so only the range is shown.",
+        },
+      },
+      scores: { raw_marks_this_attempt: 270, equated_neet_marks: 85.4, interval_90: [60, 110] },
+      reliability: { statement: "Indicative range only.", basis: "prior" },
+      college_reach: [],
+      focus_chapters: [],
+    };
+    mockFetch.mockImplementation(() => jsonResponse(airPayload));
+    render(<AirEstimatePanel studentId="S2" paperNumber={1} />);
+    expect(await screen.findByText(/9,10,000 to 17,00,000|910,000 to 1,700,000/)).toBeInTheDocument();
+    expect(screen.getByText(/low confidence/i)).toBeInTheDocument();
+    expect(screen.getByText(/85 to 238 \/ 720/)).toBeInTheDocument();
+    expect(screen.queryByText(/about 17/)).not.toBeInTheDocument();
   });
 });
 

@@ -152,7 +152,9 @@ def topic_paper(
     state = db.query(StudentTopicState).filter_by(student_id=student_id, topic_id=resolved_topic_id).first()
     history = load_history(db, student_id)
     seen_order = [h["question_id"] for h in history if h["topic_id"] == resolved_topic_id]
-    result = topic_pool.build_topic_paper(pool, state.level if state else "basic", length=length, seen_order=seen_order)
+    recent = [h["is_correct"] for h in history if h["topic_id"] == resolved_topic_id]
+    level = topic_pool.effective_level(state.level if state else "basic", recent)
+    result = topic_pool.build_topic_paper(pool, level, length=length, seen_order=seen_order)
     prof = adaptive_engine.student_profile(history)
     t_theta = prof["topic_theta"].get(resolved_topic_id, (prof["theta"],))[0]
     propensity = round(min(1.0, len(result["picks"]) / max(1, len(pool))), 4)
