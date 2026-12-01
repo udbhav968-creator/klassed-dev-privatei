@@ -7,9 +7,13 @@ import { InitialAssessmentInstructionsPage } from "./features/adaptive-paper/Ini
 import { AuthPage } from "./features/auth/AuthPage";
 import { OnboardingPage } from "./features/auth/OnboardingPage";
 import { GuidePage } from "./features/guide/GuidePage";
+import { AnalyticsPage } from "./features/analytics/AnalyticsPage";
+import { SettingsPage } from "./features/settings/SettingsPage";
+import { TopicPicker } from "./features/ml/TopicPicker";
 import { loadSession, clearSession } from "./lib/session";
 import { api } from "./lib/api";
 import type { Student } from "./types/auth";
+import type { PaperSource } from "./types/ml";
 
 type View = "dashboard" | "tests" | "analytics" | "guide" | "settings" | "exam";
 const ASSESSMENT_INSTRUCTIONS_KEY = "klassed.pendingAssessmentInstructions";
@@ -25,6 +29,8 @@ export default function App() {
   const [view, setView] = useState<View>("dashboard");
   // Bumping this forces ExamScreen to request a fresh paper.
   const [paperRunId, setPaperRunId] = useState(0);
+  const [paperSource, setPaperSource] = useState<PaperSource>({ kind: "full" });
+  const [topicPickerOpen, setTopicPickerOpen] = useState(false);
 
   useEffect(() => {
     const savedStudent = loadSession();
@@ -32,6 +38,7 @@ export default function App() {
     const savedPaper = savedStudent && readExamDraft(savedStudent.student_id, false);
     if (savedPaper) {
       setPaperRunId(savedPaper.paperNumber - 1);
+      setPaperSource(savedPaper.source ?? { kind: "full" });
       setView("exam");
     }
     setInstructionsStudentId(sessionStorage.getItem(ASSESSMENT_INSTRUCTIONS_KEY));
@@ -74,9 +81,23 @@ export default function App() {
     return () => { cancelled = true; };
   }, [student, showAssessmentInstructions]);
 
-  function handleStartPaper() {
+  function startPaper(source: PaperSource) {
+    setPaperSource(source);
     setPaperRunId((n) => n + 1);
+    setTopicPickerOpen(false);
     setView("exam");
+  }
+
+  function handleStartPaper() {
+    startPaper({ kind: "full" });
+  }
+
+  function handleStartAdaptive() {
+    startPaper({ kind: "adaptive" });
+  }
+
+  function handleStartTopic(topicId: string) {
+    startPaper({ kind: "topic", topicId });
   }
 
   function handleAuthenticated(nextStudent: Student) {
@@ -89,9 +110,13 @@ export default function App() {
 
   function handleSwitchAccount() {
     clearSession();
+    sessionStorage.removeItem(ASSESSMENT_INSTRUCTIONS_KEY);
+    setInstructionsStudentId(null);
     setStudent(null);
     setView("dashboard");
     setPaperRunId(0);
+    setPaperSource({ kind: "full" });
+    setTopicPickerOpen(false);
     setAssessmentCheckComplete(false);
     setAssessmentRequired(false);
   }
@@ -165,25 +190,6 @@ export default function App() {
     );
   }
 
-  function PlaceholderSection({
-    title,
-    description,
-  }: {
-    title: string;
-    description: string;
-  }) {
-    return (
-      <section className="rounded-2xl border border-midnight-900/[0.08] bg-white p-6 sm:p-8">
-        <p className="text-xs font-semibold uppercase tracking-wider text-brand-blue">Klassed</p>
-        <h1 className="mt-2 text-2xl font-semibold text-midnight-950">{title}</h1>
-        <p className="mt-3 max-w-xl text-sm leading-6 text-midnight-700/65">{description}</p>
-        <div className="mt-6 rounded-xl border border-dashed border-midnight-900/15 bg-midnight-900/[0.02] px-5 py-8 text-center text-sm text-midnight-700/55">
-          This section is ready for its full implementation.
-        </div>
-      </section>
-    );
-  }
-
   if (!assessmentCheckComplete) {
     return null;
   }
@@ -212,15 +218,21 @@ export default function App() {
       onLogout={handleSwitchAccount}
     >
       {view === "dashboard" && (
-        <Dashboard studentId={student.student_id} onStartPaper={handleStartPaper} />
+        <Dashboard
+          studentId={student.student_id}
+          onStartPaper={handleStartPaper}
+          onPracticeTopic={handleStartTopic}
+        />
       )}
       {view === "exam" && (
         <ExamScreen
           key={paperRunId}
           studentId={student.student_id}
           paperNumber={paperRunId + 1}
+          source={paperSource}
           onExit={() => setView("dashboard")}
-          onStartNext={handleStartPaper}
+          onStartNext={() => startPaper(paperSource)}
+          onPracticeTopic={handleStartTopic}
         />
       )}
       {view === "tests" && (
@@ -231,23 +243,23 @@ export default function App() {
             <p className="mt-2 max-w-2xl text-sm leading-6 text-white/65">Select an assessment mode and continue your NEET preparation.</p>
           </div>
           <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Coming soon" disabled />
-            <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Coming soon" disabled />
+            <TestCard title="Adaptive test" description="Personalised practice based on your topic mastery." action="Start practice" onAction={handleStartAdaptive} />
+            <TestCard title="Topic-wise test" description="Practice one subject, chapter, or topic." action="Choose a topic" onAction={() => setTopicPickerOpen(true)} />
             <TestCard title="Full CBT test" description="A complete 180-question NEET-style examination." action="Start full CBT" onAction={handleStartPaper} />
           </div>
+          {topicPickerOpen && (
+            <TopicPicker onPick={handleStartTopic} onClose={() => setTopicPickerOpen(false)} />
+          )}
         </section>
       )}
       {view === "analytics" && (
-        <Dashboard studentId={student.student_id} onStartPaper={handleStartPaper} />
+        <AnalyticsPage studentId={student.student_id} />
       )}
       {view === "guide" && (
         <GuidePage />
       )}
       {view === "settings" && (
-        <PlaceholderSection
-          title="Settings"
-          description="Manage your profile, membership information, and account preferences."
-        />
+        <SettingsPage student={student} onLogout={handleSwitchAccount} />
       )}
     </AppShell>
   );

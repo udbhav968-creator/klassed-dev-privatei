@@ -1,0 +1,370 @@
+{
+  "blueprint_version": "neet180-irt-equated-v1",
+  "tier_label_deviation_by_form": {
+    "0": {
+      "Physics": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      },
+      "Chemistry": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      },
+      "Biology": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      }
+    },
+    "1": {
+      "Physics": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      },
+      "Chemistry": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      },
+      "Biology": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      }
+    },
+    "2": {
+      "Physics": {
+        "basic": 0,
+        "medium": 1,
+        "advanced": -1
+      },
+      "Chemistry": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      },
+      "Biology": {
+        "basic": 0,
+        "medium": 0,
+        "advanced": 0
+      }
+    }
+  },
+  "method": "Stratified chapter x tier blueprint, then 3PL IRT equating by item swaps that match test characteristic and test information curves across forms",
+  "targets": {
+    "subject_quotas": {
+      "Physics": 45,
+      "Chemistry": 45,
+      "Biology": 90
+    },
+    "difficulty_share": {
+      "basic": 0.25,
+      "medium": 0.5,
+      "advanced": 0.25
+    },
+    "subject_tier_quota": {
+      "Physics": {
+        "advanced": 11,
+        "basic": 11,
+        "medium": 23
+      },
+      "Chemistry": {
+        "advanced": 11,
+        "basic": 11,
+        "medium": 23
+      },
+      "Biology": {
+        "advanced": 22,
+        "basic": 23,
+        "medium": 45
+      }
+    },
+    "chapter_quota": {
+      "Physics::Alternating Current": 1,
+      "Physics::Atoms & Nuclei": 2,
+      "Physics::Current Electricity": 3,
+      "Physics::Dual Nature of Matter": 1,
+      "Physics::Electromagnetic Induction": 1,
+      "Physics::Electromagnetic Waves": 1,
+      "Physics::Electrostatics": 3,
+      "Physics::Gravitation": 2,
+      "Physics::Kinematics": 5,
+      "Physics::Laws of Motion": 2,
+      "Physics::Magnetic Effects of Current": 2,
+      "Physics::Magnetism & Matter": 1,
+      "Physics::Oscillations & Waves": 3,
+      "Physics::Properties of Matter": 2,
+      "Physics::Ray Optics": 2,
+      "Physics::Rotational Motion": 2,
+      "Physics::Semiconductor Electronics": 2,
+      "Physics::Thermal Physics": 2,
+      "Physics::Thermodynamics": 3,
+      "Physics::Units & Dimensions": 2,
+      "Physics::Wave Optics": 1,
+      "Physics::Work, Energy & Power": 2,
+      "Chemistry::Alcohols, Phenols & Ethers": 2,
+      "Chemistry::Aldehydes, Ketones & Carboxylic Acids": 2,
+      "Chemistry::Amines & Nitrogen Compounds": 2,
+      "Chemistry::Biomolecules & Polymers": 2,
+      "Chemistry::Chemical Bonding": 2,
+      "Chemistry::Chemical Kinetics": 2,
+      "Chemistry::Coordination Chemistry": 1,
+      "Chemistry::Environmental Chemistry": 1,
+      "Chemistry::Equilibrium": 2,
+      "Chemistry::General Organic Chemistry": 2,
+      "Chemistry::General Principles & Metallurgy": 2,
+      "Chemistry::Haloalkanes & Haloarenes": 1,
+      "Chemistry::Hydrocarbons": 2,
+      "Chemistry::Mole Concept / Stoichiometry": 5,
+      "Chemistry::Periodic Table": 1,
+      "Chemistry::Redox Reactions & Electrochemistry": 2,
+      "Chemistry::Solutions": 1,
+      "Chemistry::States of Matter": 2,
+      "Chemistry::Structure of Atom": 3,
+      "Chemistry::Surface Chemistry": 1,
+      "Chemistry::Thermodynamics": 2,
+      "Chemistry::d- and f-Block Elements": 2,
+      "Chemistry::p-Block Elements": 2,
+      "Chemistry::s-Block Elements": 1,
+      "Biology::Anatomy of Flowering Plants": 3,
+      "Biology::Animal Kingdom": 4,
+      "Biology::Biological Classification": 6,
+      "Biology::Biomolecules": 7,
+      "Biology::Biotechnology": 4,
+      "Biology::Cell Cycle & Cell Division": 4,
+      "Biology::Cell: The Unit of Life": 5,
+      "Biology::Circulation & Excretion": 3,
+      "Biology::Ecology & Environment": 5,
+      "Biology::Evolution": 3,
+      "Biology::Genetics & Molecular Inheritance": 5,
+      "Biology::Human Digestion & Respiration": 2,
+      "Biology::Human Health, Disease & Microbes": 4,
+      "Biology::Locomotion & Neuro-Endocrine Control": 4,
+      "Biology::Morphology of Flowering Plants": 5,
+      "Biology::Plant Kingdom": 4,
+      "Biology::Plant Physiology": 5,
+      "Biology::Reproduction & Human Development": 7,
+      "Biology::Structural Organisation in Animals": 5,
+      "Biology::The Living World & Taxonomy": 5
+    }
+  },
+  "tolerances": {
+    "expected_marks_gap": 6.0,
+    "test_information_ratio_gap": 0.05,
+    "mean_b_gap": 0.05
+  },
+  "max_expected_marks_gap_across_theta": 0.47,
+  "max_test_information_ratio_gap": 0.0059,
+  "mean_b_gap": 0.0046,
+  "max_pairwise_overlap": 0,
+  "checks": {
+    "every_form_has_180_items": true,
+    "subject_quotas_exact": true,
+    "all_chapters_covered": true,
+    "forms_disjoint": true,
+    "expected_marks_gap_within_tolerance": true,
+    "test_information_gap_within_tolerance": true,
+    "mean_difficulty_gap_within_tolerance": true
+  },
+  "all_checks_passed": true,
+  "forms": [
+    {
+      "n_items": 180,
+      "by_subject": {
+        "Physics": 45,
+        "Chemistry": 45,
+        "Biology": 90
+      },
+      "by_tier": {
+        "advanced": 44,
+        "medium": 91,
+        "basic": 45
+      },
+      "by_subject_tier": {
+        "Physics": {
+          "advanced": 11,
+          "medium": 23,
+          "basic": 11
+        },
+        "Chemistry": {
+          "basic": 11,
+          "medium": 23,
+          "advanced": 11
+        },
+        "Biology": {
+          "basic": 23,
+          "advanced": 22,
+          "medium": 45
+        }
+      },
+      "chapters_covered": 66,
+      "mean_b": 0.2097,
+      "sd_b": 1.2302,
+      "mean_a": 1.5728,
+      "expected_marks_by_theta": {
+        "-3.0": 4.8,
+        "-2.5": 16.0,
+        "-2.0": 40.8,
+        "-1.5": 84.0,
+        "-1.0": 141.3,
+        "-0.5": 215.0,
+        "+0.0": 313.8,
+        "+0.5": 414.0,
+        "+1.0": 492.5,
+        "+1.5": 558.3,
+        "+2.0": 628.1,
+        "+2.5": 684.6,
+        "+3.0": 711.1
+      },
+      "test_information_by_theta": {
+        "-3.0": 0.87,
+        "-2.5": 4.51,
+        "-2.0": 15.13,
+        "-1.5": 28.54,
+        "-1.0": 35.81,
+        "-0.5": 56.87,
+        "+0.0": 85.92,
+        "+0.5": 80.17,
+        "+1.0": 61.11,
+        "+1.5": 64.11,
+        "+2.0": 76.88,
+        "+2.5": 52.69,
+        "+3.0": 18.13
+      },
+      "sem_at_theta0": 0.1079
+    },
+    {
+      "n_items": 180,
+      "by_subject": {
+        "Physics": 45,
+        "Chemistry": 45,
+        "Biology": 90
+      },
+      "by_tier": {
+        "advanced": 44,
+        "medium": 91,
+        "basic": 45
+      },
+      "by_subject_tier": {
+        "Physics": {
+          "advanced": 11,
+          "medium": 23,
+          "basic": 11
+        },
+        "Chemistry": {
+          "medium": 23,
+          "basic": 11,
+          "advanced": 11
+        },
+        "Biology": {
+          "medium": 45,
+          "basic": 23,
+          "advanced": 22
+        }
+      },
+      "chapters_covered": 66,
+      "mean_b": 0.2112,
+      "sd_b": 1.2281,
+      "mean_a": 1.5737,
+      "expected_marks_by_theta": {
+        "-3.0": 5.0,
+        "-2.5": 16.1,
+        "-2.0": 40.8,
+        "-1.5": 83.8,
+        "-1.0": 141.1,
+        "-0.5": 214.9,
+        "+0.0": 313.7,
+        "+0.5": 414.0,
+        "+1.0": 492.5,
+        "+1.5": 558.4,
+        "+2.0": 628.2,
+        "+2.5": 684.8,
+        "+3.0": 711.1
+      },
+      "test_information_by_theta": {
+        "-3.0": 0.87,
+        "-2.5": 4.51,
+        "-2.0": 15.11,
+        "-1.5": 28.48,
+        "-1.0": 35.9,
+        "-0.5": 56.83,
+        "+0.0": 85.9,
+        "+0.5": 80.05,
+        "+1.0": 61.15,
+        "+1.5": 64.01,
+        "+2.0": 76.98,
+        "+2.5": 52.65,
+        "+3.0": 18.19
+      },
+      "sem_at_theta0": 0.1079
+    },
+    {
+      "n_items": 180,
+      "by_subject": {
+        "Physics": 45,
+        "Chemistry": 45,
+        "Biology": 90
+      },
+      "by_tier": {
+        "advanced": 43,
+        "basic": 45,
+        "medium": 92
+      },
+      "by_subject_tier": {
+        "Physics": {
+          "advanced": 10,
+          "basic": 11,
+          "medium": 24
+        },
+        "Chemistry": {
+          "basic": 11,
+          "medium": 23,
+          "advanced": 11
+        },
+        "Biology": {
+          "medium": 45,
+          "basic": 23,
+          "advanced": 22
+        }
+      },
+      "chapters_covered": 66,
+      "mean_b": 0.2066,
+      "sd_b": 1.2302,
+      "mean_a": 1.5708,
+      "expected_marks_by_theta": {
+        "-3.0": 4.8,
+        "-2.5": 16.0,
+        "-2.0": 40.9,
+        "-1.5": 84.0,
+        "-1.0": 141.3,
+        "-0.5": 214.9,
+        "+0.0": 313.6,
+        "+0.5": 413.9,
+        "+1.0": 492.6,
+        "+1.5": 558.4,
+        "+2.0": 628.6,
+        "+2.5": 684.9,
+        "+3.0": 711.2
+      },
+      "test_information_by_theta": {
+        "-3.0": 0.87,
+        "-2.5": 4.5,
+        "-2.0": 15.13,
+        "-1.5": 28.56,
+        "-1.0": 35.84,
+        "-0.5": 56.86,
+        "+0.0": 85.98,
+        "+0.5": 79.97,
+        "+1.0": 61.23,
+        "+1.5": 63.84,
+        "+2.0": 77.21,
+        "+2.5": 52.38,
+        "+3.0": 18.23
+      },
+      "sem_at_theta0": 0.1078
+    }
+  ]
+}

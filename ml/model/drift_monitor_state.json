@@ -1,0 +1,28 @@
+{
+  "drift_detected": false,
+  "metrics_source": "live_drift_monitor",
+  "sample_size": 0,
+  "min_sample_size": 30,
+  "threshold_basis": "validation_report baseline x (1 + 0.25); PSI 0.2 is the conventional major-shift cutoff",
+  "metrics_monitored": {
+    "psi": {
+      "value": null,
+      "threshold": 0.2,
+      "alert": false
+    },
+    "brier": {
+      "value": null,
+      "threshold": 0.38398,
+      "baseline": 0.30718,
+      "alert": false
+    },
+    "ece": {
+      "value": null,
+      "threshold": 0.06501,
+      "baseline": 0.05201,
+      "alert": false
+    }
+  },
+  "retrain_triggered": false,
+  "action_taken": "INSUFFICIENT_DATA"
+}

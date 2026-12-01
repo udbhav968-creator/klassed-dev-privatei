@@ -1,0 +1,156 @@
+{
+  "model": "HierarchicalNEETNet (PyTorch Multi-Task Subject -> Chapter -> Subtopic + Pure-NumPy Runtime)",
+  "data_basis": "100% REAL Klassed NEET PYQs (2,400) + verified sample rows (16,689) deduplicated & strictly paper-grouped",
+  "device_trained": "cpu",
+  "torch_version": "2.14.0+cpu",
+  "dataset_counts": {
+    "total_deduplicated_real_questions": 12279,
+    "train_questions": 8436,
+    "val_questions": 1450,
+    "holdout_test_questions_paper_grouped": 2393,
+    "pyq_questions": 2400,
+    "subjects": 3,
+    "chapters": 65,
+    "subtopics": 232,
+    "vocab_features": 36000
+  },
+  "training": {
+    "epochs_configured": 16,
+    "best_epoch": 4,
+    "elapsed_seconds": 120.73,
+    "best_val_combined_nll": 2.0722,
+    "history": [
+      {
+        "epoch": 1,
+        "train_loss": 6.2099,
+        "val_subj_acc": 0.84,
+        "val_chap_acc": 0.269,
+        "val_combined_nll": 3.0856
+      },
+      {
+        "epoch": 2,
+        "train_loss": 4.9334,
+        "val_subj_acc": 0.871,
+        "val_chap_acc": 0.4421,
+        "val_combined_nll": 2.3492
+      },
+      {
+        "epoch": 3,
+        "train_loss": 3.8764,
+        "val_subj_acc": 0.8607,
+        "val_chap_acc": 0.4876,
+        "val_combined_nll": 2.0703
+      },
+      {
+        "epoch": 4,
+        "train_loss": 3.0613,
+        "val_subj_acc": 0.8448,
+        "val_chap_acc": 0.5097,
+        "val_combined_nll": 2.0722
+      },
+      {
+        "epoch": 5,
+        "train_loss": 2.5199,
+        "val_subj_acc": 0.849,
+        "val_chap_acc": 0.5034,
+        "val_combined_nll": 2.1659
+      },
+      {
+        "epoch": 6,
+        "train_loss": 2.1306,
+        "val_subj_acc": 0.8503,
+        "val_chap_acc": 0.5028,
+        "val_combined_nll": 2.2054
+      },
+      {
+        "epoch": 7,
+        "train_loss": 1.8783,
+        "val_subj_acc": 0.8552,
+        "val_chap_acc": 0.4959,
+        "val_combined_nll": 2.3494
+      },
+      {
+        "epoch": 8,
+        "train_loss": 1.7039,
+        "val_subj_acc": 0.851,
+        "val_chap_acc": 0.4972,
+        "val_combined_nll": 2.383
+      }
+    ]
+  },
+  "stage1_subject_holdout": {
+    "holdout_n": 2393,
+    "top1_accuracy": 0.8533,
+    "macro_f1": 0.8147,
+    "ece_top_label": 0.0152,
+    "temperature": 1.3,
+    "by_subject_accuracy": {
+      "Biology": 0.928,
+      "Chemistry": 0.7982,
+      "Physics": 0.7786
+    }
+  },
+  "stage2_chapter_conditioned_on_subject": {
+    "overall_top1_accuracy": 0.5855,
+    "overall_top3_accuracy": 0.809,
+    "end_to_end_cascade_top1_accuracy": 0.4785,
+    "temperature": 1.1,
+    "by_subject": {
+      "Biology": {
+        "holdout_n": 1152,
+        "n_chapters": 20,
+        "temperature": 1.2,
+        "top1_accuracy": 0.5668,
+        "top3_accuracy": 0.7882,
+        "macro_f1": 0.5587,
+        "ece_top_label": 0.0635,
+        "threshold_90prec": 1.0,
+        "coverage_at_90prec": 0.0,
+        "achieved_precision": 0.0,
+        "accepted_count": 0
+      },
+      "Chemistry": {
+        "holdout_n": 342,
+        "n_chapters": 24,
+        "temperature": 0.9,
+        "top1_accuracy": 0.5117,
+        "top3_accuracy": 0.7339,
+        "macro_f1": 0.4158,
+        "ece_top_label": 0.0913,
+        "threshold_90prec": 1.0,
+        "coverage_at_90prec": 0.0,
+        "achieved_precision": 0.0,
+        "accepted_count": 0
+      },
+      "Physics": {
+        "holdout_n": 899,
+        "n_chapters": 22,
+        "temperature": 1.1,
+        "top1_accuracy": 0.6374,
+        "top3_accuracy": 0.8643,
+        "macro_f1": 0.5261,
+        "ece_top_label": 0.0779,
+        "threshold_90prec": 1.0,
+        "coverage_at_90prec": 0.0,
+        "achieved_precision": 0.0,
+        "accepted_count": 0
+      }
+    }
+  },
+  "stage3_subtopic_conditioned_on_chapter": {
+    "total_canonical_subtopics": 232,
+    "heldout_questions_with_seen_subtopic": 1386,
+    "top1_accuracy": 0.7691,
+    "top3_accuracy": 0.9885,
+    "by_subject_top1": {
+      "Biology": 0.7303,
+      "Chemistry": 0.6512,
+      "Physics": 0.8446
+    }
+  },
+  "numpy_serving_parity": {
+    "weights_exported": true,
+    "max_abs_logit_diff_torch_vs_numpy": 4.8e-06,
+    "parity_passed": true
+  }
+}

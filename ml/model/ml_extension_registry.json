@@ -1,0 +1,85 @@
+{
+  "registry": "ml-extension-v1",
+  "artifacts": {
+    "model/assessment_forms.json": {
+      "exists": true,
+      "size_bytes": 15900,
+      "sha256": "31de7d4d3e8730d1d06bce371cff6bb0ddd33b8e673cd9d60a8dd8d22ba936e3"
+    },
+    "model/cold_start_irt_linking.json": {
+      "exists": true,
+      "size_bytes": 2426,
+      "sha256": "716d038c17f04a76a9dbe189b3d2007539c5f8c473421832cead1b704e31baf1"
+    },
+    "model/sample_paper_irt_parameters.json": {
+      "exists": true,
+      "size_bytes": 5343570,
+      "sha256": "7dc1851d3a84020f49bf0a93312e115ed57c178530fe851675322648577f58b6"
+    },
+    "model/unified_near_duplicate_map.json": {
+      "exists": true,
+      "size_bytes": 107327,
+      "sha256": "3651a0ba3d60682cf7dad4c16ce1cfd51cf99e017700bf9b58ca741238943522"
+    },
+    "model/question_difficulty_model_v2_candidate.joblib": {
+      "exists": true,
+      "size_bytes": 3489996,
+      "sha256": "86df54ccbc2057724c36a21f2139ec772af8ad464fff73b5fc569ed2a9501144"
+    },
+    "data/tagged_questions/neet_samples_001_to_101_verified.json": {
+      "exists": true,
+      "size_bytes": 18900850,
+      "sha256": "5112d99a9a30e761382b9fe535eccab67f1f30f187efc9922e366056a4d0fabe"
+    },
+    "model/bkt_chapter_parameters_unified.json": {
+      "exists": true,
+      "size_bytes": 25916,
+      "sha256": "f8c8049fdf1535ad86dc178d3352e7e464c78c515f8502edfe290795d96d66e1"
+    },
+    "model/dina_calibrated_parameters_unified.json": {
+      "exists": true,
+      "size_bytes": 5836,
+      "sha256": "bc41616c3013e74759c0da5945cc96a2a5fa734dbfa40c6a274a45ebef1a1939"
+    },
+    "model/ncert_rag_svd_index_unified.npz": {
+      "exists": true,
+      "size_bytes": 7684540,
+      "sha256": "3129bf5a29702728ffd05230226cc07b4f13a9a2829e37d4de30e424c643bdb5"
+    },
+    "model/ncert_rag_svd_meta_unified.json": {
+      "exists": true,
+      "size_bytes": 3589946,
+      "sha256": "87337fec034f11c614dea89cbbccbaf2fe067e951706f11618b693ae9f917e29"
+    },
+    "model/linucb_prior_init_unified.json": {
+      "exists": true,
+      "size_bytes": 1017,
+      "sha256": "5ec6e2220cc7f133d94d52f5f3e070a54ec55c86c496936493d7e493acd8cc75"
+    },
+    "model/conformal_laplacian_model_unified.json": {
+      "exists": true,
+      "size_bytes": 7759,
+      "sha256": "f9b18eb3e87979b383a541263cf669ad5c3724a4c35918e57a54273c92d25031"
+    },
+    "model/question_difficulty_model_v21_text_candidate.joblib": {
+      "exists": true,
+      "size_bytes": 3000379,
+      "sha256": "28d6fc1137e76ccbbb01f3a8d328228699e46ede781003a7d7863bf96b948a54"
+    },
+    "model/difficulty_model_v21_report.json": {
+      "exists": true,
+      "size_bytes": 2750,
+      "sha256": "94c8429967d4c6a973459305cecb69b0db393cee88cc5771e547eecdc97b6777"
+    },
+    "model/deep/kt_gru_weights.npz": {
+      "exists": true,
+      "size_bytes": 244688,
+      "sha256": "51410cef134ac9f12033032f8ab1a6936e179f30c1a0a7512266d4c65f48806a"
+    },
+    "model/deep/deep_challengers_report.json": {
+      "exists": true,
+      "size_bytes": 29469,
+      "sha256": "cb86b595db4ae824800ec6c6cd8022897361fc2ae112cdff7f528376dc0e354a"
+    }
+  }
+}

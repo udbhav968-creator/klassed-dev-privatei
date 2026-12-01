@@ -1,0 +1,328 @@
+{
+  "status": "PASSED",
+  "total_seconds": 243.8,
+  "stages": [
+    {
+      "stage": "data_gates",
+      "status": "PASSED",
+      "seconds": 0.04,
+      "output": {
+        "status": "PASSED",
+        "warnings": 5
+      }
+    },
+    {
+      "stage": "text_quality_audit",
+      "status": "PASSED",
+      "seconds": 1.6,
+      "output": {
+        "pyq_flagged": 12,
+        "sample_raw_flagged": 311,
+        "sample_accepted_flagged": 0,
+        "suspect_papers": [
+          "Sample Paper 50"
+        ]
+      }
+    },
+    {
+      "stage": "label_validity",
+      "status": "PASSED",
+      "seconds": 1.05,
+      "output": {
+        "heuristic_vs_human": {
+          "available": true,
+          "n": 9264,
+          "accuracy": 0.4187,
+          "macro_f1": 0.3822,
+          "cohens_kappa": 0.07,
+          "interpretation": "kappa near 0 means the PYQ tier rule barely agrees with human-verified tiers"
+        }
+      }
+    },
+    {
+      "stage": "production_training",
+      "status": "PASSED",
+      "seconds": 63.46,
+      "output": {
+        "holdout": {
+          "holdout_accuracy": 0.7791666666666667,
+          "macro_f1": 0.7825,
+          "testing_rows": 480
+        }
+      }
+    },
+    {
+      "stage": "difficulty_v21",
+      "status": "PASSED",
+      "seconds": 80.0,
+      "output": {
+        "v21": {
+          "accuracy": 0.8218,
+          "macro_f1": 0.769,
+          "log_loss": 0.4672,
+          "ece_top_label": 0.0152,
+          "n": 9264
+        },
+        "decision": "candidate: beats v2 on duplicate-free held-out papers"
+      }
+    },
+    {
+      "stage": "unified_side_by_side",
+      "status": "PASSED",
+      "seconds": 18.21,
+      "output": {
+        "rag": {
+          "heldout_papers": 16,
+          "heldout_chapter_retrieval_production": {
+            "eval_questions": 1674,
+            "eval_set": "questions not in the index (no chapter hint)",
+            "top1_chapter_accuracy": 0.3196,
+            "top3_chapter_accuracy": 0.5066,
+            "random_baseline_top1": 0.0154
+          },
+          "heldout_chapter_retrieval_unified": {
+            "eval_questions": 1674,
+            "eval_set": "questions not in the index (no chapter hint)",
+            "top1_chapter_accuracy": 0.328,
+            "top3_chapter_accuracy": 0.5341,
+            "random_baseline_top1": 0.0154
+          },
+          "unified_index_excludes": "every question from the held-out sample papers"
+        }
+      }
+    },
+    {
+      "stage": "evaluation_harness",
+      "status": "PASSED",
+      "seconds": 0.69,
+      "output": {
+        "status": "PASSED"
+      }
+    },
+    {
+      "stage": "student_pipeline_self_test",
+      "status": "PASSED",
+      "seconds": 6.55,
+      "output": {
+        "label": "SIMULATED data, used only to verify the estimation code; not a model result",
+        "recovery": {
+          "a": 0.6514,
+          "b": 0.9815,
+          "c": 0.617
+        },
+        "fitted_auc": 0.8148,
+        "item_p_value_auc": 0.7148
+      }
+    },
+    {
+      "stage": "student_response_models",
+      "status": "PASSED",
+      "seconds": 0.0,
+      "output": {
+        "status": "SKIPPED_INSUFFICIENT_DATA",
+        "readiness": {
+          "students": 0,
+          "responses": 0,
+          "unique_items": 0,
+          "items_with_enough_responses": 0,
+          "checks": {
+            "students >= 200": false,
+            "responses >= 20000": false,
+            "items with >= 30 responses >= 50": false
+          },
+          "ready": false
+        }
+      }
+    },
+    {
+      "stage": "learning_analytics_self_test",
+      "status": "PASSED",
+      "seconds": 11.44,
+      "output": {
+        "ope": {
+          "true_value_greedy": 0.8104,
+          "snips_estimate": 0.79,
+          "ips_estimate": 0.79,
+          "passed": true
+        },
+        "ab_test": {
+          "planted_effect": "ADAPTIVE_BETTER",
+          "estimated_difference": 0.06471,
+          "no_effect": "NO_SIGNIFICANT_DIFFERENCE",
+          "passed": true
+        },
+        "anomalies": {
+          "planted_found": true,
+          "false_positives": [],
+          "passed": true
+        }
+      }
+    },
+    {
+      "stage": "learning_analytics",
+      "status": "PASSED",
+      "seconds": 0.05,
+      "output": {
+        "data": {
+          "attempts": 0,
+          "students": 0,
+          "selection_decisions": 0,
+          "score_snapshots": 0,
+          "actual_neet_scores": 0
+        },
+        "sections_with_results": []
+      }
+    },
+    {
+      "stage": "content_and_language_audits",
+      "status": "PASSED",
+      "seconds": 0.18,
+      "output": {
+        "exam_spec": "consistent",
+        "explanations": {
+          "passed": 2269,
+          "failed": 131
+        },
+        "languages": "NOT_STARTED"
+      }
+    },
+    {
+      "stage": "retrieval_challenger",
+      "status": "PASSED",
+      "seconds": 4.93,
+      "output": {
+        "challenger_top1": 0.3237,
+        "production_top1": 0.3491,
+        "decision": "HOLD"
+      }
+    },
+    {
+      "stage": "chapter_topic_evaluation",
+      "status": "PASSED",
+      "seconds": 51.1,
+      "output": {
+        "overall_accuracy": 0.8218,
+        "chapters_reliable": "54/63",
+        "chapters_below_majority": 17,
+        "topics_reliable": "104/411",
+        "bank_questions_missing_vs_taxonomy": 161,
+        "taxonomy_bank_chapter_share_spearman": 0.9436,
+        "known_zero_tiers_open": [
+          "Chemistry::Environmental Chemistry::medium",
+          "Chemistry::s-Block Elements::basic",
+          "Physics::Dual Nature of Matter::basic",
+          "Physics::Electromagnetic Induction::advanced",
+          "Physics::Wave Optics::basic"
+        ],
+        "zero_tiers_resolved": []
+      }
+    },
+    {
+      "stage": "air_estimator_self_test",
+      "status": "PASSED",
+      "seconds": 3.45,
+      "output": {
+        "simulated_students": [
+          {
+            "simulated_true_theta": -1.0,
+            "mean_error": 0.0784,
+            "rmse": 0.1517,
+            "median_air": 1320945
+          },
+          {
+            "simulated_true_theta": 0.0,
+            "mean_error": 0.0077,
+            "rmse": 0.0822,
+            "median_air": 534877
+          },
+          {
+            "simulated_true_theta": 1.0,
+            "mean_error": 0.0072,
+            "rmse": 0.1165,
+            "median_air": 128807
+          },
+          {
+            "simulated_true_theta": 2.0,
+            "mean_error": -0.0193,
+            "rmse": 0.1181,
+            "median_air": 18234
+          }
+        ],
+        "students_per_level": 30,
+        "max_abs_bias_allowed": 0.15,
+        "min_coverage_required": 0.85,
+        "interval_95_coverage": 0.975,
+        "note": "simulated students; not a result on real students"
+      }
+    },
+    {
+      "stage": "deep_challengers_check",
+      "status": "PASSED",
+      "seconds": 0.01,
+      "output": {
+        "promoted": 0,
+        "real_students": 0,
+        "real_attempts": 0,
+        "kt_gate": "WAITING_FOR_REAL_DATA",
+        "text_challengers": 9
+      }
+    },
+    {
+      "stage": "model_provenance_audit",
+      "status": "PASSED",
+      "seconds": 0.03,
+      "output": {
+        "models": 23,
+        "real_student_attempts": 0,
+        "models_by_basis": {
+          "hand_designed_prior": 4,
+          "math_on_priors": 4,
+          "fitted_on_formula_derived_labels": 3,
+          "design_objective_simulated": 1,
+          "fitted_on_real_human_labels": 5,
+          "rule_based": 3,
+          "built_waiting_for_data": 3
+        }
+      }
+    },
+    {
+      "stage": "artifact_registries",
+      "status": "PASSED",
+      "seconds": 0.59,
+      "output": {
+        "core": "VERIFIED",
+        "extension": {
+          "extension_artifacts_verified": 16,
+          "status": "VERIFIED"
+        }
+      }
+    },
+    {
+      "stage": "model_cards_and_promotion_gates",
+      "status": "PASSED",
+      "seconds": 0.41,
+      "output": {
+        "models": 10,
+        "promotion_decisions": {
+          "difficulty_v21_text": "ELIGIBLE_PENDING_HUMAN_REVIEW",
+          "ncert_rag_retriever_unified": "HOLD"
+        }
+      }
+    }
+  ],
+  "reproducibility": {
+    "tolerance": 0.005,
+    "metrics_checked": 7,
+    "out_of_tolerance": {},
+    "reproducible": true
+  },
+  "metrics": {
+    "validation_report.json:random_forest_holdout_evaluation.holdout_accuracy": 0.7791666666666667,
+    "validation_report.json:random_forest_holdout_evaluation.macro_f1": 0.7825,
+    "validation_report.json:stratified_5fold_cross_validation.mean_cv_accuracy": 0.7953,
+    "difficulty_model_v21_report.json:v21_tfidf_logreg.accuracy": 0.8218,
+    "difficulty_model_v21_report.json:v21_tfidf_logreg.macro_f1": 0.769,
+    "ncert_rag_svd_meta.json:heldout_chapter_retrieval.top1_chapter_accuracy": 0.3491,
+    "ncert_rag_svd_meta.json:heldout_chapter_retrieval.top3_chapter_accuracy": 0.5344
+  }
+}

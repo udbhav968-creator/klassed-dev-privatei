@@ -1,0 +1,248 @@
+{
+  "protocol": "retrieval: the production retriever's held-out questions; difficulty: v2.1's folds and labels",
+  "production_reference": {
+    "retrieval_top1": 0.3491,
+    "retrieval_top3": 0.5344,
+    "difficulty_accuracy": 0.8218,
+    "difficulty_macro_f1": 0.769
+  },
+  "models_worth_trying": [
+    "intfloat/multilingual-e5-small",
+    "BAAI/bge-small-en-v1.5",
+    "BAAI/bge-m3",
+    "Alibaba-NLP/gte-modernbert-base",
+    "Qwen/Qwen3-Embedding-0.6B",
+    "google/embeddinggemma-300m"
+  ],
+  "note": "scores are only comparable for semantic encoders when limit is not set; no encoder is promoted by this report",
+  "results": [
+    {
+      "encoder": "intfloat/multilingual-e5-small",
+      "semantic": true,
+      "retrieval": {
+        "retriever": "intfloat/multilingual-e5-small",
+        "eval_questions": 9264,
+        "top1_chapter_accuracy": 0.2333,
+        "top3_chapter_accuracy": 0.4,
+        "random_baseline_top1": 0.0154
+      },
+      "difficulty": {
+        "task": "question difficulty tier (basic / medium / advanced)",
+        "labels": "verified sample-paper tiers (papers 001-101 accepted rows)",
+        "evaluation": "GroupKFold(5) by paper_source, identical folds and labels to difficulty v2.1; frozen embeddings plus the v2.1 structural features, C chosen on held-out validation papers inside each training fold",
+        "encoder": "intfloat/multilingual-e5-small",
+        "encoder_is_semantic": true,
+        "n_rows": 9264,
+        "majority_baseline": 0.5225,
+        "v21_tfidf_logreg": {
+          "accuracy": 0.8265,
+          "macro_f1": 0.7758,
+          "log_loss": 0.4617,
+          "ece_top_label": 0.0184,
+          "n": 9264
+        },
+        "v21_tfidf_logreg_clean_rows": {
+          "accuracy": 0.8163,
+          "macro_f1": 0.7629,
+          "log_loss": 0.4792,
+          "ece_top_label": 0.0235,
+          "n": 8225
+        },
+        "v21_fold_macro_f1": [
+          0.7852,
+          0.7802,
+          0.7804,
+          0.7832,
+          0.7428
+        ],
+        "share_test_rows_with_near_duplicate": 0.1122,
+        "challengers": {
+          "dense_embedding_logreg": {
+            "all_rows": {
+              "accuracy": 0.743,
+              "macro_f1": 0.6767,
+              "log_loss": 0.6409,
+              "ece_top_label": 0.0324,
+              "n": 9264
+            },
+            "clean_rows": {
+              "accuracy": 0.7379,
+              "macro_f1": 0.669,
+              "log_loss": 0.6539,
+              "ece_top_label": 0.0364,
+              "n": 8225
+            },
+            "fold_macro_f1": [
+              0.6664,
+              0.6687,
+              0.6773,
+              0.6986,
+              0.6643
+            ],
+            "fold_macro_f1_wins_vs_v21": 0
+          },
+          "ensemble_v21_plus_dense": {
+            "all_rows": {
+              "accuracy": 0.8086,
+              "macro_f1": 0.7521,
+              "log_loss": 0.5006,
+              "ece_top_label": 0.0328,
+              "n": 9264
+            },
+            "clean_rows": {
+              "accuracy": 0.799,
+              "macro_f1": 0.7402,
+              "log_loss": 0.5151,
+              "ece_top_label": 0.0269,
+              "n": 8225
+            },
+            "fold_macro_f1": [
+              0.7649,
+              0.767,
+              0.7423,
+              0.7556,
+              0.7256
+            ],
+            "fold_macro_f1_wins_vs_v21": 0
+          }
+        },
+        "gate": {
+          "rule": "macro-F1 gain on duplicate-free rows >= 0.01, log-loss not worse, wins on >= 4 of 5 folds",
+          "verdicts": {
+            "dense_embedding_logreg": {
+              "macro_f1_gain_on_clean_rows": -0.0939,
+              "log_loss_not_worse": false,
+              "fold_wins": 0,
+              "fold_wins_needed": 4,
+              "beats_v21_by_the_gate": false
+            },
+            "ensemble_v21_plus_dense": {
+              "macro_f1_gain_on_clean_rows": -0.0227,
+              "log_loss_not_worse": false,
+              "fold_wins": 0,
+              "fold_wins_needed": 4,
+              "beats_v21_by_the_gate": false
+            }
+          }
+        }
+      }
+    },
+    {
+      "encoder": "BAAI/bge-small-en-v1.5",
+      "semantic": true,
+      "retrieval": {
+        "retriever": "BAAI/bge-small-en-v1.5",
+        "eval_questions": 9264,
+        "top1_chapter_accuracy": 0.268,
+        "top3_chapter_accuracy": 0.4334,
+        "random_baseline_top1": 0.0154
+      },
+      "difficulty": {
+        "task": "question difficulty tier (basic / medium / advanced)",
+        "labels": "verified sample-paper tiers (papers 001-101 accepted rows)",
+        "evaluation": "GroupKFold(5) by paper_source, identical folds and labels to difficulty v2.1; frozen embeddings plus the v2.1 structural features, C chosen on held-out validation papers inside each training fold",
+        "encoder": "BAAI/bge-small-en-v1.5",
+        "encoder_is_semantic": true,
+        "n_rows": 9264,
+        "majority_baseline": 0.5225,
+        "v21_tfidf_logreg": {
+          "accuracy": 0.8265,
+          "macro_f1": 0.7758,
+          "log_loss": 0.4617,
+          "ece_top_label": 0.0184,
+          "n": 9264
+        },
+        "v21_tfidf_logreg_clean_rows": {
+          "accuracy": 0.8163,
+          "macro_f1": 0.7629,
+          "log_loss": 0.4792,
+          "ece_top_label": 0.0235,
+          "n": 8225
+        },
+        "v21_fold_macro_f1": [
+          0.7852,
+          0.7802,
+          0.7804,
+          0.7832,
+          0.7428
+        ],
+        "share_test_rows_with_near_duplicate": 0.1122,
+        "challengers": {
+          "dense_embedding_logreg": {
+            "all_rows": {
+              "accuracy": 0.7421,
+              "macro_f1": 0.6758,
+              "log_loss": 0.6571,
+              "ece_top_label": 0.0375,
+              "n": 9264
+            },
+            "clean_rows": {
+              "accuracy": 0.7345,
+              "macro_f1": 0.6662,
+              "log_loss": 0.6739,
+              "ece_top_label": 0.0435,
+              "n": 8225
+            },
+            "fold_macro_f1": [
+              0.6685,
+              0.681,
+              0.6853,
+              0.6813,
+              0.6542
+            ],
+            "fold_macro_f1_wins_vs_v21": 0
+          },
+          "ensemble_v21_plus_dense": {
+            "all_rows": {
+              "accuracy": 0.8047,
+              "macro_f1": 0.7477,
+              "log_loss": 0.5074,
+              "ece_top_label": 0.0307,
+              "n": 9264
+            },
+            "clean_rows": {
+              "accuracy": 0.7956,
+              "macro_f1": 0.7359,
+              "log_loss": 0.5231,
+              "ece_top_label": 0.0236,
+              "n": 8225
+            },
+            "fold_macro_f1": [
+              0.7639,
+              0.7596,
+              0.7548,
+              0.7428,
+              0.7103
+            ],
+            "fold_macro_f1_wins_vs_v21": 0
+          }
+        },
+        "gate": {
+          "rule": "macro-F1 gain on duplicate-free rows >= 0.01, log-loss not worse, wins on >= 4 of 5 folds",
+          "verdicts": {
+            "dense_embedding_logreg": {
+              "macro_f1_gain_on_clean_rows": -0.0967,
+              "log_loss_not_worse": false,
+              "fold_wins": 0,
+              "fold_wins_needed": 4,
+              "beats_v21_by_the_gate": false
+            },
+            "ensemble_v21_plus_dense": {
+              "macro_f1_gain_on_clean_rows": -0.027,
+              "log_loss_not_worse": false,
+              "fold_wins": 0,
+              "fold_wins_needed": 4,
+              "beats_v21_by_the_gate": false
+            }
+          }
+        }
+      }
+    }
+  ],
+  "errors": [
+    {
+      "encoder": "BAAI/bge-m3",
+      "error": "OutOfMemoryError: CUDA out of memory. Tried to allocate 16.00 GiB. GPU 0 has a total capacity of 14.56 GiB of which 221.81 MiB is free. Including non-PyTorch memory, this process has 14.34 GiB memory in use. Of the allocated memory 14.13 GiB is allocated by PyTorch, and 89.94 MiB is reserved by PyTorch but unallocated. If reserved but unallocated memory is large try setting PYTORCH_CUDA_ALLOC_CONF=expandable_segments:True to avoid fragmentation.  See documentation for Memory Management  (https://docs.pytorch.org/docs/stable/notes/cuda.html#optimizing-memory-usage-with-pytorch-cuda-alloc-conf)"
+    }
+  ]
+}

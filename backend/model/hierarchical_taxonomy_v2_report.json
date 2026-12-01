@@ -1,0 +1,400 @@
+{
+  "pipeline_version": "hierarchical-taxonomy-v2-cpu",
+  "data_basis": "real_klassed_pyq_2400_and_verified_samples_16689",
+  "stage1_subject": {
+    "train_items": 9886,
+    "holdout_items_paper_grouped": 2393,
+    "holdout_accuracy": 0.8746,
+    "holdout_macro_f1": 0.8399,
+    "flagged_pyq_cross_subject_mislabels_count": 25,
+    "top_flagged_pyq_mislabels": [
+      {
+        "question_id": "NEET2024_CHEM_100",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "General Principles & Metallurgy",
+        "predicted_subject": "Physics",
+        "confidence": 0.9943,
+        "question_preview": "In an AC circuit, an ideal inductor of inductance L is connected across an alternating voltage source. The current flowing through the induc"
+      },
+      {
+        "question_id": "NEET2021_CHEM_054",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Physics",
+        "confidence": 0.9842,
+        "question_preview": "A particular station of All India Radio, New Delhi broadcasts on a frequency of 1,368 kHz (kilohertz). The wavelength of the electromagnetic"
+      },
+      {
+        "question_id": "NEET2013_CHEM_046",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Structure of Atom",
+        "predicted_subject": "Physics",
+        "confidence": 0.9737,
+        "question_preview": "The value of Planck's constant is 6.63 \u00d7 10\u201334 Js. The speed of light is 3 \u00d7 1017 nm s\u20131. Which value is closest to the wavelength in nanome"
+      },
+      {
+        "question_id": "NEET2017_CHEM_071",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Environmental Chemistry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9616,
+        "question_preview": "Which of the following is a sink for CO?"
+      },
+      {
+        "question_id": "NEET2014_CHEM_049",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "States of Matter",
+        "predicted_subject": "Physics",
+        "confidence": 0.9575,
+        "question_preview": "If a is the length of the side of a cube, the distance between the body centred atom and one corner atom in the cube will be:"
+      },
+      {
+        "question_id": "NEET2025_CHEM_091",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9569,
+        "question_preview": "The complex Il of mitochondrial electron transport chain is also known as Cytochrome bci (1) (2) Succinate dehydrogenase"
+      },
+      {
+        "question_id": "RENEET2026_CHEM_096",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "States of Matter",
+        "predicted_subject": "Biology",
+        "confidence": 0.9551,
+        "question_preview": "In water, frogs respire using"
+      },
+      {
+        "question_id": "NEET2017_CHEM_074",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Biomolecules & Polymers",
+        "predicted_subject": "Biology",
+        "confidence": 0.9544,
+        "question_preview": "Which of the following statements is not correct regarding Biomolecules & Polymers (Protein)?"
+      },
+      {
+        "question_id": "NEET2013_BIO_103",
+        "labeled_subject": "Biology",
+        "labeled_chapter": "Biomolecules",
+        "predicted_subject": "Chemistry",
+        "confidence": 0.9523,
+        "question_preview": "Transition state structure of the substate formed during an enzymatic reaction is"
+      },
+      {
+        "question_id": "NEET2025_CHEM_099",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9439,
+        "question_preview": "Which one of the following is an example of ex-situ conservation?"
+      },
+      {
+        "question_id": "NEET2025_CHEM_098",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9416,
+        "question_preview": "From the statements given below regarding ribosomes, choose the correct option: A. Eukaryotic ribosomes are 80S and prokaryotic are 70S; B. "
+      },
+      {
+        "question_id": "NEET2014_CHEM_079",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9374,
+        "question_preview": "Which of the following hormones is produced under the condition of stress which stimulates glycogenolysis in the liver of human beings?"
+      },
+      {
+        "question_id": "RENEET2026_CHEM_092",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.933,
+        "question_preview": "Which one of the following statements is incorrect?"
+      },
+      {
+        "question_id": "RENEET2026_CHEM_098",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9239,
+        "question_preview": "Phyllotaxy is the patterm of arrangement of"
+      },
+      {
+        "question_id": "NEET2025_CHEM_097",
+        "labeled_subject": "Chemistry",
+        "labeled_chapter": "Mole Concept / Stoichiometry",
+        "predicted_subject": "Biology",
+        "confidence": 0.9181,
+        "question_preview": "Epiphytes that are growing on a mango branch is an example of which of the following?"
+      }
+    ]
+  },
+  "stage2_chapter_by_subject": {
+    "Biology": {
+      "total_unique_labeled": 5424,
+      "classes": 20,
+      "exact_v1_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.5664,
+          "holdout_macro_f1": 0.5593,
+          "confidence_threshold": 0.84,
+          "holdout_coverage_at_threshold": 0.0978,
+          "holdout_precision_at_threshold": 0.9151,
+          "holdout_accepted_count": 106,
+          "holdout_total": 1084
+        },
+        "v2_dual_balanced_lr": {
+          "holdout_top1_accuracy": 0.6042,
+          "holdout_macro_f1": 0.6082,
+          "confidence_threshold": 0.87,
+          "holdout_coverage_at_threshold": 0.1596,
+          "holdout_precision_at_threshold": 0.9075,
+          "holdout_accepted_count": 173,
+          "holdout_total": 1084
+        },
+        "v2_dual_calibrated_svc": {
+          "holdout_top1_accuracy": 0.6052,
+          "holdout_macro_f1": 0.6016,
+          "confidence_threshold": 0.66,
+          "holdout_coverage_at_threshold": 0.1993,
+          "holdout_precision_at_threshold": 0.9074,
+          "holdout_accepted_count": 216,
+          "holdout_total": 1084
+        },
+        "winner": "dual_tfidf_calibrated_svc",
+        "coverage_gain_at_90_prec": 0.1015,
+        "top1_gain": 0.0388
+      },
+      "strict_paper_grouped_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.598,
+          "holdout_macro_f1": 0.577,
+          "confidence_threshold": 0.87,
+          "holdout_coverage_at_threshold": 0.0726,
+          "holdout_precision_at_threshold": 0.9,
+          "holdout_accepted_count": 80,
+          "holdout_total": 1102
+        },
+        "v2_winner": {
+          "holdout_top1_accuracy": 0.6216,
+          "holdout_macro_f1": 0.6092,
+          "confidence_threshold": 0.74,
+          "holdout_coverage_at_threshold": 0.069,
+          "holdout_precision_at_threshold": 0.9211,
+          "holdout_accepted_count": 76,
+          "holdout_total": 1102
+        },
+        "coverage_gain_at_90_prec": -0.0036,
+        "top1_gain": 0.0236
+      },
+      "conservative_serving_threshold": 0.74,
+      "unresolved_sample_rows_in_subject": 1819,
+      "safely_rescued_by_v2_at_90_prec": 185
+    },
+    "Chemistry": {
+      "total_unique_labeled": 2523,
+      "classes": 24,
+      "exact_v1_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.5913,
+          "holdout_macro_f1": 0.4043,
+          "confidence_threshold": 1.0,
+          "holdout_coverage_at_threshold": 0.0,
+          "holdout_precision_at_threshold": 0.0,
+          "holdout_accepted_count": 0,
+          "holdout_total": 504
+        },
+        "v2_dual_balanced_lr": {
+          "holdout_top1_accuracy": 0.623,
+          "holdout_macro_f1": 0.4599,
+          "confidence_threshold": 1.0,
+          "holdout_coverage_at_threshold": 0.0,
+          "holdout_precision_at_threshold": 0.0,
+          "holdout_accepted_count": 0,
+          "holdout_total": 504
+        },
+        "v2_dual_calibrated_svc": {
+          "holdout_top1_accuracy": 0.621,
+          "holdout_macro_f1": 0.4316,
+          "confidence_threshold": 0.69,
+          "holdout_coverage_at_threshold": 0.1349,
+          "holdout_precision_at_threshold": 0.9118,
+          "holdout_accepted_count": 68,
+          "holdout_total": 504
+        },
+        "winner": "dual_tfidf_calibrated_svc",
+        "coverage_gain_at_90_prec": 0.1349,
+        "top1_gain": 0.0297
+      },
+      "strict_paper_grouped_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.6875,
+          "holdout_macro_f1": 0.4247,
+          "confidence_threshold": 0.76,
+          "holdout_coverage_at_threshold": 0.1507,
+          "holdout_precision_at_threshold": 0.9024,
+          "holdout_accepted_count": 82,
+          "holdout_total": 544
+        },
+        "v2_winner": {
+          "holdout_top1_accuracy": 0.7261,
+          "holdout_macro_f1": 0.4911,
+          "confidence_threshold": 0.62,
+          "holdout_coverage_at_threshold": 0.2721,
+          "holdout_precision_at_threshold": 0.9122,
+          "holdout_accepted_count": 148,
+          "holdout_total": 544
+        },
+        "coverage_gain_at_90_prec": 0.1214,
+        "top1_gain": 0.0386
+      },
+      "conservative_serving_threshold": 0.69,
+      "unresolved_sample_rows_in_subject": 923,
+      "safely_rescued_by_v2_at_90_prec": 65
+    },
+    "Physics": {
+      "total_unique_labeled": 4435,
+      "classes": 22,
+      "exact_v1_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.6877,
+          "holdout_macro_f1": 0.5096,
+          "confidence_threshold": 0.79,
+          "holdout_coverage_at_threshold": 0.4408,
+          "holdout_precision_at_threshold": 0.9003,
+          "holdout_accepted_count": 391,
+          "holdout_total": 887
+        },
+        "v2_dual_balanced_lr": {
+          "holdout_top1_accuracy": 0.7012,
+          "holdout_macro_f1": 0.6083,
+          "confidence_threshold": 0.95,
+          "holdout_coverage_at_threshold": 0.0575,
+          "holdout_precision_at_threshold": 0.9216,
+          "holdout_accepted_count": 51,
+          "holdout_total": 887
+        },
+        "v2_dual_calibrated_svc": {
+          "holdout_top1_accuracy": 0.7069,
+          "holdout_macro_f1": 0.5549,
+          "confidence_threshold": 0.65,
+          "holdout_coverage_at_threshold": 0.5231,
+          "holdout_precision_at_threshold": 0.9073,
+          "holdout_accepted_count": 464,
+          "holdout_total": 887
+        },
+        "winner": "dual_tfidf_calibrated_svc",
+        "coverage_gain_at_90_prec": 0.0823,
+        "top1_gain": 0.0192
+      },
+      "strict_paper_grouped_split": {
+        "v1_word_lr": {
+          "holdout_top1_accuracy": 0.6576,
+          "holdout_macro_f1": 0.48,
+          "confidence_threshold": 0.79,
+          "holdout_coverage_at_threshold": 0.3924,
+          "holdout_precision_at_threshold": 0.903,
+          "holdout_accepted_count": 330,
+          "holdout_total": 841
+        },
+        "v2_winner": {
+          "holdout_top1_accuracy": 0.6683,
+          "holdout_macro_f1": 0.5022,
+          "confidence_threshold": 0.66,
+          "holdout_coverage_at_threshold": 0.4732,
+          "holdout_precision_at_threshold": 0.9045,
+          "holdout_accepted_count": 398,
+          "holdout_total": 841
+        },
+        "coverage_gain_at_90_prec": 0.0808,
+        "top1_gain": 0.0107
+      },
+      "conservative_serving_threshold": 0.66,
+      "unresolved_sample_rows_in_subject": 278,
+      "safely_rescued_by_v2_at_90_prec": 91
+    }
+  },
+  "stage3_subtopic_within_chapter": {
+    "chapters_indexed": 63,
+    "chapters_evaluated_paper_grouped": 55,
+    "heldout_questions_with_seen_subtopic": 622,
+    "overall_top1_accuracy": 0.7379,
+    "overall_top3_accuracy": 0.9823,
+    "avg_subtopics_per_chapter": 3.59,
+    "best_chapters": [
+      {
+        "chapter": "Hydrocarbons",
+        "n_eval": 7,
+        "n_subtopics": 2,
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Atoms & Nuclei",
+        "n_eval": 5,
+        "n_subtopics": 3,
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Periodic Table",
+        "n_eval": 4,
+        "n_subtopics": 2,
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "States of Matter",
+        "n_eval": 4,
+        "n_subtopics": 3,
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Magnetic Effects of Current",
+        "n_eval": 1,
+        "n_subtopics": 3,
+        "top1_accuracy": 1.0,
+        "top3_accuracy": 1.0
+      }
+    ],
+    "hardest_chapters": [
+      {
+        "chapter": "Haloalkanes & Haloarenes",
+        "n_eval": 1,
+        "n_subtopics": 7,
+        "top1_accuracy": 0.0,
+        "top3_accuracy": 0.0
+      },
+      {
+        "chapter": "Alcohols, Phenols & Ethers",
+        "n_eval": 6,
+        "n_subtopics": 3,
+        "top1_accuracy": 0.3333,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Anatomy of Flowering Plants",
+        "n_eval": 6,
+        "n_subtopics": 3,
+        "top1_accuracy": 0.3333,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Ray Optics",
+        "n_eval": 6,
+        "n_subtopics": 4,
+        "top1_accuracy": 0.3333,
+        "top3_accuracy": 1.0
+      },
+      {
+        "chapter": "Solutions",
+        "n_eval": 3,
+        "n_subtopics": 5,
+        "top1_accuracy": 0.3333,
+        "top3_accuracy": 1.0
+      }
+    ]
+  }
+}

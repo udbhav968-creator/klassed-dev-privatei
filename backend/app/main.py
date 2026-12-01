@@ -25,6 +25,7 @@ into your local main.py. Merge new sections in rather than overwriting
 wholesale if it has diverged — see the handover notes.
 """
 import datetime
+import os
 
 from fastapi import FastAPI, Depends, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -46,19 +47,25 @@ from .db_models import (
 from .state_machine import process_answer
 from .time_tracking import update_pace
 from .paper_generator import generate_initial_assessment, generate_paper, get_topic_subjects
+from .adaptive_api import router as adaptive_router
 
 app = FastAPI(title="Klassed NEET Adaptive Engine")
 
 # Allow the Vite dev server (and any other local frontend origin) to call
-# this API from the browser. Tighten allow_origins before shipping to prod.
+# this API from the browser. In production, set CORS_ALLOW_ORIGINS to a
+# comma-separated allowlist (e.g. "https://app.klassed.in").
+_cors_env = [o.strip() for o in os.environ.get("CORS_ALLOW_ORIGINS", "").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
-    allow_origin_regex=r"http://(localhost|127\.0\.0\.1):\d+",
+    allow_origins=_cors_env,
+    allow_origin_regex=None if _cors_env else r"http://(localhost|127\.0\.0\.1):\d+",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
+
+app.include_router(adaptive_router)
 
 @app.on_event("startup")
 def on_startup():
@@ -97,6 +104,8 @@ def get_student(student_id: str, db: Session = Depends(get_db)):
 
 @app.post("/submit_attempt")
 def submit_attempt(attempt: schemas.AttemptIn, db: Session = Depends(get_db)):
+    if (attempt.selected_option or "").strip().lower() not in {"a", "b", "c", "d"}:
+        raise HTTPException(status_code=422, detail="Invalid answer option")
     question = db.query(Question).filter_by(question_id=attempt.question_id).first()
     if not question:
         raise HTTPException(status_code=404, detail="Question not found")
@@ -113,8 +122,7 @@ def _record_attempt(
     *,
     ignore_answer_case: bool = False,
 ) -> dict:
-    correct_option = question.correct_answer.lower() if ignore_answer_case else question.correct_answer
-    is_correct = attempt.selected_option == correct_option
+    is_correct = (attempt.selected_option or "").strip().lower() == (question.correct_answer or "").strip().lower()
     # log the raw attempt
     db.add(TestAttempt(
         student_id=attempt.student_id,
@@ -158,6 +166,30 @@ def get_student_state(student_id: str, db: Session = Depends(get_db)):
 def next_paper(student_id: str, db: Session = Depends(get_db)):
     subject_by_topic = get_topic_subjects(db)
     paper = generate_paper(db, student_id, subject_by_topic=subject_by_topic)
+    if paper and db.query(Student).filter_by(student_id=student_id).first():
+        from collections import Counter
+        from . import adaptive_api, adaptive_engine
+
+        history = adaptive_api.load_history(db, student_id)
+        prof = adaptive_engine.student_profile(history)
+        picked_per_topic = Counter(q.topic_id for q in paper)
+        pool_per_topic = {
+            tid: cnt
+            for tid, cnt in db.query(Question.topic_id, func.count(Question.question_id))
+            .group_by(Question.topic_id)
+            .all()
+        }
+        picks = [
+            {
+                "question_id": q.question_id,
+                "topic_id": q.topic_id,
+                "tier": q.difficulty,
+                "topic_theta": prof["topic_theta"].get(q.topic_id, (prof["theta"],))[0],
+                "propensity": round(min(1.0, picked_per_topic[q.topic_id] / max(1, pool_per_topic.get(q.topic_id, 1))), 4),
+            }
+            for q in paper
+        ]
+        adaptive_api._log_served_items(db, student_id, "full_cbt", picks, fallback_theta=prof["theta"])
     return [_paper_question(question, subject_by_topic) for question in paper]
 
 
@@ -176,11 +208,21 @@ def _exam_response(question_id: str, answer: schemas.InitialAssessmentAnswerIn |
     milliseconds = answer.time_spent_ms if answer else None
     if milliseconds is None:
         milliseconds = max(0, answer.time_taken_seconds) * 1000 if answer else 0
-    return {
+    entry = {
         "question_id": question_id,
         "selected_option": answer.selected_option.lower() if answer and answer.selected_option else None,
         "time_spent_ms": milliseconds,
     }
+    if answer is not None:
+        if answer.was_visited is not None:
+            entry["was_visited"] = answer.was_visited
+        if answer.visit_count is not None:
+            entry["visit_count"] = answer.visit_count
+        if answer.answer_changes is not None:
+            entry["answer_changes"] = answer.answer_changes
+        if answer.marked_for_review is not None:
+            entry["marked_for_review"] = answer.marked_for_review
+    return entry
 
 
 def _reserve_exam_submission(db: Session, submission: ExamSubmission) -> tuple[ExamSubmission, bool]:
@@ -239,7 +281,7 @@ def submit_full_paper(student_id: str, payload: schemas.FullPaperSubmitIn, db: S
             paper_number=submission.paper_number,
             selected_option=option,
             time_taken_seconds=max(1, (response["time_spent_ms"] + 500) // 1000),
-        ), questions[response["question_id"]], db)
+        ), questions[response["question_id"]], db, ignore_answer_case=True)
 
     db.commit()
     return paper_review(student_id, submission.paper_number, db)
@@ -322,6 +364,13 @@ def submit_initial_assessment(
     if assessment.status == "completed":
         return _initial_assessment_response(assessment, db)
 
+    submitted_ids = [answer.question_id for answer in payload.answers]
+    if len(submitted_ids) != len(set(submitted_ids)):
+        raise HTTPException(
+            status_code=422,
+            detail="A question appears more than once in the submission",
+        )
+
     question_ids = set(assessment.question_ids or [])
     answers_by_id = {
         answer.question_id: answer
@@ -332,6 +381,10 @@ def submit_initial_assessment(
         question_id: _exam_response(question_id, answers_by_id.get(question_id))
         for question_id in assessment.question_ids or []
     }
+    for response in responses.values():
+        opt = response["selected_option"]
+        if opt is not None and opt not in {"a", "b", "c", "d"}:
+            raise HTTPException(status_code=422, detail="Invalid answer option")
     _, created = _reserve_exam_submission(db, ExamSubmission(
         submission_id=f"initial:{assessment.assessment_id}",
         student_id=student_id,
@@ -366,9 +419,9 @@ def submit_initial_assessment(
 
     assessment.answered_count = answered_count
     assessment.correct_count = correct_count
-    assessment.score_percent = round(correct_count / len(question_ids) * 100, 1)
+    assessment.score_percent = round(correct_count / len(question_ids) * 100, 1) if question_ids else 0.0
     assessment.status = "completed"
-    assessment.completed_at = datetime.datetime.utcnow()
+    assessment.completed_at = datetime.datetime.now(datetime.timezone.utc).replace(tzinfo=None)
 
     db.commit()
     return _initial_assessment_response(assessment, db)

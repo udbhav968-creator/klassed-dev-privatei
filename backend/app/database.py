@@ -1,13 +1,15 @@
+import os
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from .db_models import Base
 
-# SQLite for local dev — zero setup needed. Swap this string for a Postgres
-# URL later (e.g. "postgresql://user:pass@host/dbname") without touching
-# any model or logic code.
-DATABASE_URL = "sqlite:///./klassed.db"
+# SQLite for local dev — zero setup needed. Override DATABASE_URL in the
+# environment (e.g. "postgresql://user:pass@host/dbname") for production
+# without touching any model or logic code.
+DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./klassed.db")
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+_connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+engine = create_engine(DATABASE_URL, connect_args=_connect_args)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
